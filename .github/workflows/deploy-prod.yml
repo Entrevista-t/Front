@@ -14,8 +14,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
 
     steps:
       - name: Checkout repository
@@ -44,15 +46,20 @@ jobs:
             API_URL=https://api-entrevistat.kire.ovh
           tags: ${{ steps.meta.outputs.image }}
 
-      - name: Deploy to Swarm manager
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.PROD_HOST }}
-          port: ${{ secrets.PROD_PORT }}
-          username: ${{ secrets.PROD_USER }}
-          key: ${{ secrets.PROD_SSH_KEY }}
-          script: |
-            set -e
-            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GHCR_USERNAME }}" --password-stdin
-            docker service update --with-registry-auth --image "${{ steps.meta.outputs.image }}" "${{ vars.SERVICE_NAME }}"
-            docker service inspect "${{ vars.SERVICE_NAME }}" --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}'
+  deploy:
+    # Self-hosted runner in the homelab "portfolio-demos" LXC; deploys with docker compose.
+    runs-on: [self-hosted, entrevistat]
+    needs: build
+    timeout-minutes: 15
+
+    steps:
+      - name: Deploy to homelab
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+        run: |
+          set -eu
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
+          /opt/bin/compose-deploy /opt/entrevistat front "$IMAGE"
