@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'screens/login_screen.dart';
@@ -19,8 +20,8 @@ void main() {
   runApp(const EntrevistatApp());
 }
 
-// Set to true to skip login (no API needed for UI review)
-const bool kDevBypassLogin = false;
+// Set the literal to true to skip login (debug builds only; no API needed for UI review)
+const bool kDevBypassLogin = kDebugMode && false;
 
 /// Global theme notifier — accessible via [EntrevistatApp.themeNotifier].
 final _themeNotifier = ThemeNotifier();
