@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: deploy-front-production
@@ -16,6 +15,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     outputs:
       image: ${{ steps.meta.outputs.image }}
 
@@ -51,6 +53,7 @@ jobs:
     runs-on: [self-hosted, entrevistat]
     needs: build
     timeout-minutes: 15
+    permissions: {}
 
     steps:
       - name: Deploy to homelab
