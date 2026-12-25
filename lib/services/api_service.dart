@@ -15,6 +15,13 @@ class ApiService {
     defaultValue: 'https://api-entrevistat.kire.ovh',
   );
 
+  // Every request leaves through this client, so tests can answer it.
+  static http.Client _http = http.Client();
+  static http.Client get _client => _http;
+
+  @visibleForTesting
+  static set httpClient(http.Client client) => _http = client;
+
   static String? _token;
   static int? _userId;
   static String? _userName;
@@ -101,7 +108,7 @@ class ApiService {
   // ── Auth ────────────────────────────────────────────────────────────────────
 
   static Future<void> login(String email, String password) async {
-    final res = await http.post(
+    final res = await _client.post(
       Uri.parse('$_baseUrl/auth/login'),
       body: {'username': email, 'password': password},
     );
@@ -117,7 +124,7 @@ class ApiService {
   }
 
   static Future<void> register(String name, String email, String password) async {
-    final res = await http.post(
+    final res = await _client.post(
       Uri.parse('$_baseUrl/auth/register'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'nom': name, 'email': email, 'password': password}),
@@ -164,7 +171,7 @@ class ApiService {
   // ── User Profile ───────────────────────────────────────────────────────────
 
   static Future<void> _fetchAndCacheProfile() async {
-    final res = await http.get(
+    final res = await _client.get(
       Uri.parse('$_baseUrl/usuarios/me'),
       headers: _jsonAuthHeaders,
     );
@@ -186,7 +193,7 @@ class ApiService {
 
   static Future<Map<String, dynamic>> getUserProfile() async {
     await _loadToken();
-    final res = await http.get(
+    final res = await _client.get(
       Uri.parse('$_baseUrl/usuarios/me'),
       headers: _jsonAuthHeaders,
     );
@@ -214,7 +221,7 @@ class ApiService {
     if (nom != null) body['nom'] = nom;
     if (email != null) body['email'] = email;
     if (password != null) body['password'] = password;
-    final res = await http.patch(
+    final res = await _client.patch(
       Uri.parse('$_baseUrl/usuarios/$_userId'),
       headers: _jsonAuthHeaders,
       body: jsonEncode(body),
@@ -250,7 +257,7 @@ class ApiService {
       filename: filename,
       contentType: MediaType('image', mimeSubtype),
     ));
-    final streamed = await request.send();
+    final streamed = await _client.send(request);
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode == 200) {
       final data = jsonDecode(res.body);
@@ -269,7 +276,7 @@ class ApiService {
   static Future<void> deleteAccount() async {
     await _loadToken();
     if (_userId == null) throw Exception("ID d'usuari no disponible");
-    final res = await http.delete(
+    final res = await _client.delete(
       Uri.parse('$_baseUrl/usuarios/$_userId'),
       headers: _jsonAuthHeaders,
     );
@@ -285,7 +292,7 @@ class ApiService {
 
   static Future<List<InterviewCategory>> getCategories() async {
     await _loadToken();
-    final res = await http.get(
+    final res = await _client.get(
       Uri.parse('$_baseUrl/categorias'),
       headers: _jsonAuthHeaders,
     );
@@ -302,7 +309,7 @@ class ApiService {
 
   static Future<List<Question>> getQuestions(String categoryId) async {
     await _loadToken();
-    final res = await http.get(
+    final res = await _client.get(
       Uri.parse('$_baseUrl/preguntas?categoria_id=$categoryId'),
       headers: _jsonAuthHeaders,
     );
@@ -317,7 +324,7 @@ class ApiService {
 
   static Future<Question> getRandomQuestion(String categoryId) async {
     await _loadToken();
-    final res = await http.get(
+    final res = await _client.get(
       Uri.parse('$_baseUrl/preguntas/random?categoria_id=$categoryId'),
       headers: _jsonAuthHeaders,
     );
@@ -334,9 +341,9 @@ class ApiService {
     await _loadToken();
     // Fetch sessions, questions and categories in parallel
     final results = await Future.wait([
-      http.get(Uri.parse('$_baseUrl/entrevistas/me'), headers: _jsonAuthHeaders),
-      http.get(Uri.parse('$_baseUrl/preguntas'), headers: _jsonAuthHeaders),
-      http.get(Uri.parse('$_baseUrl/categorias'), headers: _jsonAuthHeaders),
+      _client.get(Uri.parse('$_baseUrl/entrevistas/me'), headers: _jsonAuthHeaders),
+      _client.get(Uri.parse('$_baseUrl/preguntas'), headers: _jsonAuthHeaders),
+      _client.get(Uri.parse('$_baseUrl/categorias'), headers: _jsonAuthHeaders),
     ]);
     final sessionsRes = results[0];
     if (sessionsRes.statusCode != 200) {
@@ -376,7 +383,7 @@ class ApiService {
 
   static Future<InterviewSession> getInterviewById(String interviewId) async {
     await _loadToken();
-    final res = await http.get(
+    final res = await _client.get(
       Uri.parse('$_baseUrl/entrevistas/$interviewId'),
       headers: _jsonAuthHeaders,
     );
@@ -411,7 +418,7 @@ class ApiService {
       filename: fileName,
       contentType: MediaType('video', mimeSubtype),
     ));
-    final streamed = await request.send();
+    final streamed = await _client.send(request);
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode == 202 || res.statusCode == 200) {
       final data = jsonDecode(res.body) as Map<String, dynamic>;
@@ -431,7 +438,7 @@ class ApiService {
   static Future<InterviewResult> getResults(String interviewId) async {
     await _loadToken();
     for (int i = 0; i < 30; i++) {
-      final res = await http.get(
+      final res = await _client.get(
         Uri.parse('$_baseUrl/entrevistas/$interviewId/informe'),
         headers: _jsonAuthHeaders,
       );
@@ -457,7 +464,7 @@ class ApiService {
   /// Loads all questions and filters locally (no single-question endpoint).
   static Future<String?> getQuestionText(int questionId) async {
     await _loadToken();
-    final res = await http.get(
+    final res = await _client.get(
       Uri.parse('$_baseUrl/preguntas'),
       headers: _jsonAuthHeaders,
     );
