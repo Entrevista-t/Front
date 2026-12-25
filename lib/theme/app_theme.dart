@@ -75,6 +75,12 @@ class AppTheme {
       return states.contains(WidgetState.hovered) ? c.ctaHover : c.cta;
     });
 
+    final ctaForeground = WidgetStateProperty.resolveWith((states) {
+      return states.contains(WidgetState.disabled)
+          ? c.onCta.withValues(alpha: 0.5)
+          : c.onCta;
+    });
+
     OutlineInputBorder fieldBorder(Color color, [double width = 1]) =>
         OutlineInputBorder(
           borderRadius: BorderRadius.circular(kRadiusMd),
@@ -126,11 +132,9 @@ class AppTheme {
           textStyle: buttonText,
         ).copyWith(
           backgroundColor: ctaBackground,
-          foregroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.disabled)
-                ? c.onCta.withValues(alpha: 0.5)
-                : c.onCta;
-          }),
+          foregroundColor: ctaForeground,
+          // Without this the icon takes the accent colour
+          iconColor: ctaForeground,
         ),
       ),
 
@@ -229,7 +233,6 @@ class AppTheme {
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: c.mark,
         linearTrackColor: c.track,
-        circularTrackColor: c.track,
       ),
 
       scrollbarTheme: ScrollbarThemeData(

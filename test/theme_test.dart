@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:app/theme/app_colors.dart';
 import 'package:app/theme/app_text.dart';
+import 'package:app/theme/app_theme.dart';
 import 'package:app/theme/breakpoints.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,6 +37,48 @@ void main() {
         }
         expect(_contrast(c.borderStrong, ground), greaterThanOrEqualTo(3));
       }
+    });
+  }
+
+  testWidgets('a card shadow leaves the inside of the card alone', (tester) async {
+    debugDisableShadows = false;
+    const page = Color(0xFFFAFAFA);
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: ColoredBox(
+        color: page,
+        child: Center(
+          child: Container(
+            width: 200,
+            height: 100,
+            decoration: BoxDecoration(boxShadow: AppColors.light.cardShadow),
+          ),
+        ),
+      ),
+    ));
+    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final data = (await image.toByteData())!;
+      int red(int x, int y) => data.getUint8((y * image.width + x) * 4);
+      final cx = image.width ~/ 2, cy = image.height ~/ 2;
+      expect(red(cx, cy), 0xFA, reason: 'centre');
+      expect(red(cx, cy + 62), lessThan(0xFA), reason: 'below the card');
+      image.dispose();
+    });
+    debugDisableShadows = true;
+  });
+
+  for (final theme in {'light': AppTheme.light, 'dark': AppTheme.dark}.entries) {
+    test('${theme.key} button icons and spinners keep their contrast', () {
+      final data = theme.value();
+      final style = data.elevatedButtonTheme.style!;
+      for (final states in [<WidgetState>{}, {WidgetState.hovered}, {WidgetState.disabled}]) {
+        expect(style.iconColor!.resolve(states), style.foregroundColor!.resolve(states));
+      }
+      // A track under the white spinner of a button hides it
+      expect(data.progressIndicatorTheme.circularTrackColor, isNull);
     });
   }
 

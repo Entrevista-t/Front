@@ -225,10 +225,22 @@ class AppColors extends ThemeExtension<AppColors> {
   // ── Shadows ───────────────────────────────────────────────────────────────
 
   /// Glass card: a 1 px line drawn as a shadow, so the outline stays free for
-  /// the focus ring, and a soft drop shadow.
+  /// the focus ring, and a soft drop shadow. Both are outer only: the fill is
+  /// translucent and would show a shadow painted under it.
   List<BoxShadow> get cardShadow => [
-    BoxShadow(color: glassHairline, spreadRadius: 1),
-    BoxShadow(color: shadow, blurRadius: 32, offset: const Offset(0, 8)),
+    // Without a blur the outer style does not clear the inside everywhere
+    BoxShadow(
+      color: glassHairline,
+      spreadRadius: 1,
+      blurRadius: 0.01,
+      blurStyle: BlurStyle.outer,
+    ),
+    BoxShadow(
+      color: shadow,
+      blurRadius: 32,
+      offset: const Offset(0, 8),
+      blurStyle: BlurStyle.outer,
+    ),
   ];
 
   /// Menus, dialogs, the tutorial card.
