@@ -227,8 +227,9 @@ class AppColors extends ThemeExtension<AppColors> {
   // ── Shadows ───────────────────────────────────────────────────────────────
 
   /// Glass card: a 1 px line outside the border, so the outline stays free for
-  /// the focus ring, and a soft drop shadow.
-  Decoration get cardShadow => _CardShadow(glassHairline, shadow);
+  /// the focus ring, and a soft drop shadow. [radius] is the card's own.
+  Decoration cardShadow([double radius = kRadiusGlass]) =>
+      _CardShadow(glassHairline, shadow, radius);
 
   /// Menus, dialogs, the tutorial card.
   List<BoxShadow> get raisedShadow => [
@@ -379,13 +380,25 @@ class AppColors extends ThemeExtension<AppColors> {
 // where it shows through a translucent fill, and BlurStyle.outer clears the
 // shadow's own moved and grown shape instead of the card.
 class _CardShadow extends Decoration {
-  const _CardShadow(this.line, this.drop);
+  const _CardShadow(this.line, this.drop, this.radius);
 
   final Color line;
   final Color drop;
+  final double radius;
 
   @override
   BoxPainter createBoxPainter([VoidCallback? onChanged]) => _CardShadowPainter(this);
+
+  // A rebuild with the same colours must not repaint the blur
+  @override
+  bool operator ==(Object other) =>
+      other is _CardShadow &&
+      other.line == line &&
+      other.drop == drop &&
+      other.radius == radius;
+
+  @override
+  int get hashCode => Object.hash(line, drop, radius);
 }
 
 class _CardShadowPainter extends BoxPainter {
@@ -397,7 +410,7 @@ class _CardShadowPainter extends BoxPainter {
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
     final card = RRect.fromRectAndRadius(
       offset & configuration.size!,
-      const Radius.circular(kRadiusGlass),
+      Radius.circular(decoration.radius),
     );
     // Everything but the card, as far as the blur reaches
     final outside = Path()

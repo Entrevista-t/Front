@@ -46,7 +46,8 @@ void main() {
     final key = GlobalKey();
 
     // Red channel around a 200 x 100 card, by distance from its centre
-    Future<List<int>> draw(AppColors colors, List<Offset> at) async {
+    Future<List<int>> draw(AppColors colors, List<Offset> at,
+        [double radius = 24]) async {
       await tester.pumpWidget(RepaintBoundary(
         key: key,
         child: ColoredBox(
@@ -55,7 +56,7 @@ void main() {
             child: Container(
               width: 200,
               height: 100,
-              decoration: colors.cardShadow,
+              decoration: colors.cardShadow(radius),
             ),
           ),
         ),
@@ -88,6 +89,12 @@ void main() {
         AppColors.light.copyWith(glassHairline: const Color(0x00000000)), at);
     final line = await draw(
         AppColors.light.copyWith(shadow: const Color(0x00000000)), at);
+    // On the arc of a 24 px corner, inside the card when the corner is 4 px
+    const corner = [Offset(-94, -44)];
+    final wide = await draw(
+        AppColors.light.copyWith(shadow: const Color(0x00000000)), corner);
+    final tight = await draw(
+        AppColors.light.copyWith(shadow: const Color(0x00000000)), corner, 4);
     debugDisableShadows = true;
 
     for (final reds in [both, drop, line]) {
@@ -97,6 +104,9 @@ void main() {
       expect(line[i], lessThan(page - 5), reason: 'outline at ${at[i]}: $line');
       expect(both[i], lessThanOrEqualTo(line[i]), reason: '${at[i]}');
     }
+    expect(wide.single, lessThan(page), reason: 'outline follows the corner');
+    expect(tight.single, page, reason: 'inside a 4 px corner');
+    expect(AppColors.light.cardShadow(), AppColors.light.cardShadow());
     expect(drop[3], lessThan(page), reason: 'no gap below the card: $drop');
     expect(both[3], lessThan(line[3]), reason: 'shadow and outline below');
   });
