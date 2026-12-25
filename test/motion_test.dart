@@ -78,6 +78,23 @@ void main() {
     expect(await _moving(tester), isFalse);
   });
 
+  testWidgets('with reduced motion the glows and the card are at rest in the first frame', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: const MediaQuery(
+        data: MediaQueryData(size: Size(800, 600), disableAnimations: true),
+        // A delay, or the card would be at rest anyway.
+        child: DotGridBackground(child: Center(child: FloatingGlassCard(delay: Duration(seconds: 5), child: Text('x')))),
+      ),
+    ));
+    final moved = tester.widgetList<Transform>(
+        find.descendant(of: find.byType(DotGridBackground), matching: find.byType(Transform)));
+    expect(moved, hasLength(3));
+    for (final t in moved) {
+      expect(t.transform.getTranslation().length, 0);
+    }
+  });
+
   test('the theme and the pause are saved and read again', () async {
     EntrevistatApp.themeNotifier.setMode(ThemeMode.dark);
     EntrevistatApp.motionNotifier.paused = true;
