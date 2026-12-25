@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_spacing.dart';
+
 // ══════════════════════════════════════════════════════════════════════════════
 // Static brand & semantic constants (theme-independent)
 // ══════════════════════════════════════════════════════════════════════════════
@@ -224,24 +226,9 @@ class AppColors extends ThemeExtension<AppColors> {
 
   // ── Shadows ───────────────────────────────────────────────────────────────
 
-  /// Glass card: a 1 px line drawn as a shadow, so the outline stays free for
-  /// the focus ring, and a soft drop shadow. Both are outer only: the fill is
-  /// translucent and would show a shadow painted under it.
-  List<BoxShadow> get cardShadow => [
-    // Without a blur the outer style does not clear the inside everywhere
-    BoxShadow(
-      color: glassHairline,
-      spreadRadius: 1,
-      blurRadius: 0.01,
-      blurStyle: BlurStyle.outer,
-    ),
-    BoxShadow(
-      color: shadow,
-      blurRadius: 32,
-      offset: const Offset(0, 8),
-      blurStyle: BlurStyle.outer,
-    ),
-  ];
+  /// Glass card: a 1 px line outside the border, so the outline stays free for
+  /// the focus ring, and a soft drop shadow.
+  Decoration get cardShadow => _CardShadow(glassHairline, shadow);
 
   /// Menus, dialogs, the tutorial card.
   List<BoxShadow> get raisedShadow => [
@@ -385,6 +372,45 @@ class AppColors extends ThemeExtension<AppColors> {
       tutorialGradients: t < 0.5 ? tutorialGradients : other.tutorialGradients,
       tutorialIcon: Color.lerp(tutorialIcon, other.tutorialIcon, t)!,
     );
+  }
+}
+
+// A List<BoxShadow> cannot do this: Flutter paints a box shadow under the box,
+// where it shows through a translucent fill, and BlurStyle.outer clears the
+// shadow's own moved and grown shape instead of the card.
+class _CardShadow extends Decoration {
+  const _CardShadow(this.line, this.drop);
+
+  final Color line;
+  final Color drop;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _CardShadowPainter(this);
+}
+
+class _CardShadowPainter extends BoxPainter {
+  _CardShadowPainter(this.decoration);
+
+  final _CardShadow decoration;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final card = RRect.fromRectAndRadius(
+      offset & configuration.size!,
+      const Radius.circular(kRadiusGlass),
+    );
+    // Everything but the card, as far as the blur reaches
+    final outside = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(card.outerRect.inflate(100))
+      ..addRRect(card);
+    final shadow = BoxShadow(color: decoration.drop, blurRadius: 32);
+    canvas
+      ..save()
+      ..clipPath(outside)
+      ..drawRRect(card.inflate(1), Paint()..color = decoration.line)
+      ..drawRRect(card.shift(const Offset(0, 8)), shadow.toPaint())
+      ..restore();
   }
 }
 

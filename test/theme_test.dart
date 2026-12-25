@@ -40,34 +40,65 @@ void main() {
     });
   }
 
-  testWidgets('a card shadow leaves the inside of the card alone', (tester) async {
+  testWidgets('a card shadow is drawn around the card, never inside it', (tester) async {
     debugDisableShadows = false;
-    const page = Color(0xFFFAFAFA);
+    const page = 0xFA;
     final key = GlobalKey();
-    await tester.pumpWidget(RepaintBoundary(
-      key: key,
-      child: ColoredBox(
-        color: page,
-        child: Center(
-          child: Container(
-            width: 200,
-            height: 100,
-            decoration: BoxDecoration(boxShadow: AppColors.light.cardShadow),
+
+    // Red channel around a 200 x 100 card, by distance from its centre
+    Future<List<int>> draw(AppColors colors, List<Offset> at) async {
+      await tester.pumpWidget(RepaintBoundary(
+        key: key,
+        child: ColoredBox(
+          color: const Color.fromARGB(255, page, page, page),
+          child: Center(
+            child: Container(
+              width: 200,
+              height: 100,
+              decoration: colors.cardShadow,
+            ),
           ),
         ),
-      ),
-    ));
-    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    await tester.runAsync(() async {
-      final image = await boundary.toImage();
-      final data = (await image.toByteData())!;
-      int red(int x, int y) => data.getUint8((y * image.width + x) * 4);
-      final cx = image.width ~/ 2, cy = image.height ~/ 2;
-      expect(red(cx, cy), 0xFA, reason: 'centre');
-      expect(red(cx, cy + 62), lessThan(0xFA), reason: 'below the card');
-      image.dispose();
-    });
+      ));
+      final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final data = (await image.toByteData())!;
+        final reds = [
+          for (final o in at)
+            data.getUint8(((image.height ~/ 2 + o.dy.toInt()) * image.width +
+                    image.width ~/ 2 + o.dx.toInt()) * 4),
+        ];
+        image.dispose();
+        return reds;
+      }))!;
+    }
+
+    // centre, just inside the top edge, just outside top, bottom, left, right
+    const at = [
+      Offset.zero,
+      Offset(0, -48),
+      Offset(0, -51),
+      Offset(0, 50),
+      Offset(-101, 0),
+      Offset(100, 0),
+    ];
+    final both = await draw(AppColors.light, at);
+    final drop = await draw(
+        AppColors.light.copyWith(glassHairline: const Color(0x00000000)), at);
+    final line = await draw(
+        AppColors.light.copyWith(shadow: const Color(0x00000000)), at);
     debugDisableShadows = true;
+
+    for (final reds in [both, drop, line]) {
+      expect(reds.take(2), [page, page], reason: 'inside the card: $reds');
+    }
+    for (var i = 2; i < at.length; i++) {
+      expect(line[i], lessThan(page - 5), reason: 'outline at ${at[i]}: $line');
+      expect(both[i], lessThanOrEqualTo(line[i]), reason: '${at[i]}');
+    }
+    expect(drop[3], lessThan(page), reason: 'no gap below the card: $drop');
+    expect(both[3], lessThan(line[3]), reason: 'shadow and outline below');
   });
 
   for (final theme in {'light': AppTheme.light, 'dark': AppTheme.dark}.entries) {
