@@ -11,9 +11,6 @@ const LAUNCH_ARGS = [
   '--use-fake-ui-for-media-stream',
 ];
 
-// The app still asks Google for this font. The change that brings it from this site removes this list.
-const STILL_ASKED = ['fonts.gstatic.com'];
-
 const { test: base, expect } = require('@playwright/test');
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -97,7 +94,7 @@ const test = base.extend({
       return route.fulfill({ headers: CORS, ...api.answer(request) });
     });
     await use(context);
-    expect([...outside].filter(host => !STILL_ASKED.includes(host)), 'hosts asked besides the app and the test API').toEqual([]);
+    expect([...outside], 'hosts asked besides the app and the test API').toEqual([]);
   },
 });
 
