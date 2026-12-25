@@ -11,8 +11,8 @@ void main() {
 
     await tester.pumpWidget(const EntrevistatApp());
 
-    // Pump enough time for the async redirect, entrance animations,
-    // and all FloatingGlassCard delayed futures to fire.
+    // Pump enough time for the async redirect and the entrance animations. The
+    // background loops, so pumpAndSettle would not return.
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(seconds: 5));
 

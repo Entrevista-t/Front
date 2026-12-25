@@ -12,11 +12,15 @@ import 'screens/faq_screen.dart';
 import 'screens/privacy_policy_screen.dart';
 import 'screens/report_sent_screen.dart';
 import 'services/api_service.dart';
+import 'services/web_bridge.dart';
 import 'theme/app_theme.dart';
+import 'theme/motion.dart';
 import 'theme/theme_notifier.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Before the first frame, so that nothing flashes.
+  await Future.wait([_themeNotifier.load(), _motionNotifier.load()]);
   runApp(const EntrevistatApp());
 }
 
@@ -25,15 +29,19 @@ const bool kDevBypassLogin = kDebugMode && false;
 
 /// Global theme notifier — accessible via [EntrevistatApp.themeNotifier].
 final _themeNotifier = ThemeNotifier();
+final _motionNotifier = MotionNotifier();
 
-CustomTransitionPage<void> _fadePage(Widget child) {
+CustomTransitionPage<void> _fadePage(BuildContext context, GoRouterState state, Widget child) {
+  final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300);
   return CustomTransitionPage<void>(
+    // The path without the query: a tab change keeps the screen, another report is a new one.
+    key: ValueKey(state.uri.path),
     child: child,
-    transitionDuration: const Duration(milliseconds: 250),
-    reverseTransitionDuration: const Duration(milliseconds: 200),
+    transitionDuration: duration,
+    reverseTransitionDuration: duration,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       return FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+        opacity: CurvedAnimation(parent: animation, curve: Curves.ease),
         child: child,
       );
     },
@@ -70,34 +78,34 @@ final _router = GoRouter(
     return null;
   },
   routes: [
-    GoRoute(path: '/landing', pageBuilder: (_, __) => _fadePage(const LandingScreen())),
-    GoRoute(path: '/faq', pageBuilder: (_, __) => _fadePage(const FaqScreen())),
-    GoRoute(path: '/privacy', pageBuilder: (_, __) => _fadePage(const PrivacyPolicyScreen())),
+    GoRoute(path: '/landing', pageBuilder: (context, state) => _fadePage(context, state, const LandingScreen())),
+    GoRoute(path: '/faq', pageBuilder: (context, state) => _fadePage(context, state, const FaqScreen())),
+    GoRoute(path: '/privacy', pageBuilder: (context, state) => _fadePage(context, state, const PrivacyPolicyScreen())),
     GoRoute(
       path: '/login',
-      pageBuilder: (_, state) {
+      pageBuilder: (context, state) {
         final mode = state.uri.queryParameters['mode'];
-        return _fadePage(LoginScreen(initialSignUp: mode == 'register'));
+        return _fadePage(context, state, LoginScreen(initialSignUp: mode == 'register'));
       },
     ),
-    GoRoute(path: '/home', pageBuilder: (_, __) => _fadePage(const HomeScreen())),
+    GoRoute(path: '/home', pageBuilder: (context, state) => _fadePage(context, state, const HomeScreen())),
     GoRoute(
       path: '/interview/:categoryId',
-      pageBuilder: (_, state) => _fadePage(InterviewScreen(
+      pageBuilder: (context, state) => _fadePage(context, state, InterviewScreen(
         categoryId: state.pathParameters['categoryId']!,
         categoryName: state.uri.queryParameters['name'],
       )),
     ),
     GoRoute(
       path: '/results/:sessionId',
-      pageBuilder: (_, state) => _fadePage(ResultsScreen(sessionId: state.pathParameters['sessionId']!)),
+      pageBuilder: (context, state) => _fadePage(context, state, ResultsScreen(sessionId: state.pathParameters['sessionId']!)),
     ),
     GoRoute(
       path: '/report-sent/:sessionId',
-      pageBuilder: (_, state) => _fadePage(ReportSentScreen(sessionId: state.pathParameters['sessionId']!)),
+      pageBuilder: (context, state) => _fadePage(context, state, ReportSentScreen(sessionId: state.pathParameters['sessionId']!)),
     ),
-    GoRoute(path: '/profile', pageBuilder: (_, __) => _fadePage(const ProfileScreen())),
-    GoRoute(path: '/profile/edit', pageBuilder: (_, __) => _fadePage(const EditProfileScreen())),
+    GoRoute(path: '/profile', pageBuilder: (context, state) => _fadePage(context, state, const ProfileScreen())),
+    GoRoute(path: '/profile/edit', pageBuilder: (context, state) => _fadePage(context, state, const EditProfileScreen())),
   ],
 );
 
@@ -114,10 +122,13 @@ class EntrevistatApp extends StatelessWidget {
   /// Provides access to the global theme notifier.
   static ThemeNotifier get themeNotifier => _themeNotifier;
 
+  /// The "stop the movement" switch.
+  static MotionNotifier get motionNotifier => _motionNotifier;
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _themeNotifier,
+      listenable: Listenable.merge([_themeNotifier, _motionNotifier]),
       builder: (context, _) {
         return MaterialApp.router(
           title: "Entrevista't",
@@ -128,18 +139,25 @@ class EntrevistatApp extends StatelessWidget {
           scrollBehavior: _SmoothScrollBehavior(),
           routerConfig: _router,
           builder: (context, child) {
-            final isNarrow =
-                MediaQuery.of(context).size.width < 600;
-            return Stack(
-              children: [
-                child!,
-                if (!isNarrow)
-                  Positioned(
-                    right: 16,
-                    bottom: 16,
-                    child: _ThemeToggleBubble(),
-                  ),
-              ],
+            final media = MediaQuery.of(context);
+            final isNarrow = media.size.width < 600;
+            return MediaQuery(
+              // Flutter for the web does not read the system's reduced-motion setting by itself.
+              data: media.copyWith(disableAnimations: media.disableAnimations || prefersReducedMotion),
+              child: MotionScope(
+                notifier: _motionNotifier,
+                child: Stack(
+                  children: [
+                    child!,
+                    if (!isNarrow)
+                      Positioned(
+                        right: 16,
+                        bottom: 16,
+                        child: _ThemeToggleBubble(),
+                      ),
+                  ],
+                ),
+              ),
             );
           },
         );
