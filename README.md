@@ -61,7 +61,7 @@ This project is under active development as part of an academic initiative. Feat
 
 ## About the Project
 
-**Entrevista't** is an AI-powered interview practice platform where users pick a job category, answer timed questions on camera, and receive automated feedback with scores and a downloadable PDF report.
+**Entrevista't** is an AI-powered interview practice platform where users pick a job category, answer a question on camera, and receive automated feedback with scores and a downloadable PDF report.
 
 All user-facing text is written in **Catalan (Català)**. Code, comments, and documentation are in English.
 
@@ -85,7 +85,7 @@ flowchart TD
 
 ### Key Features
 
-- 🎥 **On-camera interview simulation** — timed questions with live camera preview and multi-camera toggle
+- 🎥 **On-camera interview simulation** — one question, live camera preview and a camera switch
 - 🤖 **AI-powered evaluation** — automated scoring and personalised feedback per answer
 - 📊 **Results dashboard** — total score, five tabs of detail, and the evolution over time
 - 📄 **PDF reports** — report sent to the user's email
@@ -155,7 +155,7 @@ Centralised in `lib/theme/`:
 | File | Exports | Description |
 |------|---------|-------------|
 | `app_colors.dart` | `AppColors` | `ThemeExtension` with light + dark palettes, gradients, score colours |
-| `app_spacing.dart` | `AppSpacing` | Spacing tokens, radii, shadows, durations, curves |
+| `app_spacing.dart` | `k…` constants | Spacing tokens, radii, shadows, durations, curves |
 | `app_text.dart` | `appText` | Text styles |
 | `app_theme.dart` | `AppTheme` | `ThemeData` builder |
 | `theme_notifier.dart` | `ThemeNotifier` | Live mode switching; the choice is remembered |

@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Flutter web app (also targeting mobile) for interview practice. Users pick a job category, answer timed questions on camera, and receive AI-evaluated feedback with scores and a PDF report. Backend is FastAPI + PostgreSQL (separate repo). **All UI text must be in Catalan. Code, comments, and docs in English.**
+Flutter web app (also targeting mobile) for interview practice. Users pick a job category, answer a question on camera, and receive AI-evaluated feedback with scores and a PDF report. Backend is FastAPI + PostgreSQL (separate repo). **All UI text must be in Catalan. Code, comments, and docs in English.**
 
 ---
 
