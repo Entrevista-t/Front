@@ -97,7 +97,7 @@ void main() {
         node,
         containsSemantics(
           label: 'Desa',
-          isButton: name != 'link',
+          isButton: true,
           isLink: name == 'link',
           hasEnabledState: true,
           isEnabled: true,

@@ -43,6 +43,7 @@ test('a click leaves no focus ring, the keyboard shows it', async ({ context, pa
 test('the account menu: entries are buttons, Tab closes it', async ({ context, page }) => {
   await signIn(context);
   await startApp(page, '/#/results/7');
+  await expect(page.getByRole('button', { name: 'Entrevista’t, inici' })).toBeVisible(); // a link, see AppPressable
   const entry = page.getByRole('button', { name: 'Edita el perfil' });
   await page.getByRole('button', { name: 'El teu compte' }).click();
   await expect(entry).toBeVisible();

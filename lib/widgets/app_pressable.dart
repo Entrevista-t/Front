@@ -68,7 +68,8 @@ class _AppPressableState extends State<AppPressable> {
     // and a click anywhere on the background would trigger it.
     return Semantics(
       container: true,
-      button: widget.selected == null ? !widget.link : null,
+      // Also for a link: the web engine gives a link no role unless it has an address, which would open twice.
+      button: widget.selected == null ? true : null,
       link: widget.link,
       enabled: enabled,
       toggled: widget.toggled,
