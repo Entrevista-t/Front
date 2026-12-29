@@ -27,19 +27,28 @@ class _CameraFrame extends StatelessWidget {
     final preview = camera;
     final live = preview != null && preview.value.isInitialized;
     final compact = context.isSide || context.isTiny;
+    final side = context.isSide;
+    // The design's inner margins of the frame.
+    final pad = side
+        ? const EdgeInsets.symmetric(horizontal: 44, vertical: 20)
+        : context.isTiny
+            ? const EdgeInsets.symmetric(horizontal: 28, vertical: 20)
+            : EdgeInsets.symmetric(horizontal: context.isPhone ? 28 : 52, vertical: 28);
     final hint = recording
         ? 'La línia s’omple en un minut. Si et cal més temps, pots continuar.'
         : demo
             ? 'Aquí hi aniria la teva càmera. A la demo no es grava ni es puja res.'
             : 'Centra’t dins del marc i comprova que hi hagi prou llum. Parla amb naturalitat durant aproximadament un minut.';
-    return Container(
+    return DecoratedBox(
+      decoration: c.cardShadow(),
+      child: Container(
       key: const ValueKey('camera-frame'),
       width: width,
       height: height,
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
         color: c.glassBg,
-        border: Border.all(color: c.borderSubtle),
+        border: Border.all(color: c.glassBorder),
         borderRadius: BorderRadius.circular(kRadiusGlass),
       ),
       child: Stack(
@@ -51,7 +60,10 @@ class _CameraFrame extends StatelessWidget {
             Align(
               alignment: live ? Alignment.bottomCenter : Alignment.center,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(28, kS12, 28, live ? kS12 : 0),
+                // While recording on a sideways phone the badge needs the room above the words.
+                padding: live
+                    ? EdgeInsets.fromLTRB(pad.left, kS12, pad.right, kS12)
+                    : pad.copyWith(top: pad.top + (side && recording ? 26 : 0)),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: live ? c.bgElevated : null,
@@ -66,7 +78,14 @@ class _CameraFrame extends StatelessWidget {
                           AppIcon(AppIcons.cam, size: 30, stroke: 1.2, color: c.textSecondary),
                           const SizedBox(height: kS6),
                         ],
-                        Text(hint, style: appText(compact ? 13 : 15, 500, height: 1.45, color: c.textSecondary)),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: 26 * (side ? 13.0 : 15.0)),
+                          child: Text(
+                            hint,
+                            textAlign: TextAlign.center,
+                            style: appText(side ? 13 : 15, 500, height: 1.45, color: c.textSecondary),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -108,7 +127,7 @@ class _CameraFrame extends StatelessWidget {
             ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -346,17 +365,21 @@ class _InterviewStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final side = context.isSide;
+    final size = context.isPhone ? 30.0 : 36.0;
     return Semantics(
       liveRegion: true,
       child: Column(
         children: [
           const AppSpinner(),
-          SizedBox(height: side ? kS12 : 28),
-          ScreenTitle(title),
+          const SizedBox(height: 28),
+          ScreenTitle(
+            title,
+            style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, letterSpacing: size * -.015),
+          ),
           const SizedBox(height: kS12),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 34 * 16),
-            child: Text(body, style: appText(16, 500, height: 1.55, color: c.textSecondary)),
+            child: Text(body, textAlign: TextAlign.center, style: appText(16, 500, height: 1.55, color: c.textSecondary)),
           ),
           if (sending) ...[
             SizedBox(height: side ? 14 : 26),

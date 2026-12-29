@@ -159,7 +159,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
         ],
         ScreenTitle(
           question.text,
-          style: appText(titleSize, 300, serif: true, height: 1.1, spacing: -.02 * titleSize),
+          style: appText(titleSize, 300, serif: true, height: 1.15, spacing: -.02 * titleSize),
         ),
         SizedBox(height: side ? 10 : 14),
         AppPressable(
@@ -191,7 +191,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
     final frame = LayoutBuilder(
       builder: (context, limits) {
         final phone = context.isPhone;
-        final aspect = context.isTiny ? 4 / 3 : (phone && !side ? 1.0 : 16 / 9);
+        final aspect = context.isTiny ? 4 / 3 : (phone ? 1.0 : 16 / 9);
         final width = side
             ? limits.maxWidth
             : math.min(

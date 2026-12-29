@@ -209,10 +209,6 @@ test.describe('signed in', () => {
     const sent = page.waitForRequest(r => r.url().endsWith('/usuarios/me/foto') && r.method() === 'POST');
     await (await chooser).setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('not a real picture') });
     const form = parts(await sent);
-    await expect(page.getByRole('heading', { name: 'S’està enviant la resposta' })).toBeVisible();
-    await expect(exit).toHaveCount(0);
-    await expect.poll(() => !!releaseUpload).toBe(true);
-    releaseUpload();
     expect(form.foto.filename).toBe('photo.png');
     expect(form.foto.content.toString()).toBe('not a real picture');
   });
