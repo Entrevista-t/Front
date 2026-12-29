@@ -14,7 +14,7 @@ const opensCleanly = async ({ page, outside }, path, waitForScreen = () => {}) =
 };
 
 for (const name of ['landing', 'login', 'faq', 'privacy']) {
-  test(`${name} asks only this site`, async ({ page, outside }) => {
+  test(`${name} asks only this site`, { tag: '@live' }, async ({ page, outside }) => {
     await opensCleanly({ page, outside }, `/#/${name}`);
   });
 }
