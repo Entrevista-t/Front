@@ -47,9 +47,38 @@ enum AppIcons {
 
   const AppIcons(this.data);
 
+  /// The icon of a job category, by a word of its name; the first that matches wins.
+  static AppIcons forCategory(String name) {
+    final plain = plainText(name);
+    for (final (words, icon) in _categoryWords) {
+      if (words.any(plain.contains)) return icon;
+    }
+    return work;
+  }
+
+  static const _categoryWords = [
+    (['software', 'enginy', 'desenvolup', 'devops', 'cloud'], code),
+    (['disseny', 'ux'], design),
+    (['marketing', 'marqueting', 'vend', 'comercial'], camp),
+    (['financ', 'comptab'], bank),
+    (['recurs', 'humans', 'projecte', 'client'], people),
+    (['ciberseg', 'seguretat'], shield),
+    (['dades'], bars),
+    (['legal', 'compliance', 'assessor'], bal),
+    (['logist', 'operacions'], swap),
+  ];
+
   /// SVG path data (commands M L H V C S A Z, absolute and relative).
   final String data;
 }
+
+const _accented = {'à': 'a', 'á': 'a', 'è': 'e', 'é': 'e', 'í': 'i', 'ï': 'i', 'ò': 'o', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ç': 'c'};
+
+/// Lower case without the accents of Catalan, to match what people type: also accents sent as separate marks.
+String plainText(String text) => text
+    .toLowerCase()
+    .replaceAll(RegExp('[\u0300-\u036f]'), '')
+    .replaceAllMapped(RegExp('[${_accented.keys.join()}]'), (m) => _accented[m[0]]!);
 
 class AppIcon extends StatelessWidget {
   final AppIcons icon;
