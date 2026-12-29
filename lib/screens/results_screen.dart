@@ -17,6 +17,7 @@ import '../widgets/app_icons.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/app_tabs.dart';
+import '../widgets/balanced_text.dart';
 import '../widgets/message_view.dart';
 import '../widgets/metric_row.dart';
 import '../widgets/score_ring.dart';
@@ -356,9 +357,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
       padding: const EdgeInsets.only(bottom: kS16),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: _Balanced(
+        child: BalancedText(
           text,
-          Theme.of(context).textTheme.headlineMedium!.copyWith(fontSize: size, letterSpacing: size * -.015),
+          textAlign: TextAlign.start,
+          style: Theme.of(context).textTheme.headlineMedium!.copyWith(fontSize: size, letterSpacing: size * -.015),
         ),
       ),
     );
@@ -429,37 +431,4 @@ class _ResultsScreenState extends State<ResultsScreen> {
       ..._expressionPanel(context, r),
     ];
   }
-}
-
-/// A heading with lines of even length, as the design balances them: the narrowest width that takes no more lines
-/// than the whole one.
-class _Balanced extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-
-  const _Balanced(this.text, this.style);
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final painter = TextPainter(
-            text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-          );
-          int lines(double width) {
-            painter.layout(maxWidth: width);
-            return painter.computeLineMetrics().length;
-          }
-
-          final whole = lines(constraints.maxWidth);
-          var low = 0.0, high = constraints.maxWidth;
-          while (high - low > 1) {
-            final half = (low + high) / 2;
-            lines(half) > whole ? low = half : high = half;
-          }
-          painter.dispose();
-          return SizedBox(width: high, child: Text(text, style: style));
-        },
-      );
 }

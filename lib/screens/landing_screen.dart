@@ -9,9 +9,9 @@ import '../theme/breakpoints.dart';
 import '../theme/motion.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_icons.dart';
-import '../widgets/app_pressable.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/floating_glass_card.dart';
+import '../widgets/footer_link.dart';
 import '../widgets/how_it_works.dart';
 import '../widgets/screen_title.dart';
 
@@ -256,10 +256,10 @@ class _LandingScreenState extends State<LandingScreen> with SingleTickerProvider
           alignment: tiny ? WrapAlignment.spaceBetween : WrapAlignment.center,
           spacing: tiny ? kS4 : (phone ? kS16 : 28),
           children: [
-            _FooterLink('Com funciona', focusNode: _howLink, onPressed: _openHowItWorks),
-            _FooterLink('FAQ', onPressed: () => context.go('/faq')),
-            _FooterLink('Política de privacitat', onPressed: () => context.go('/privacy')),
-            _FooterLink(
+            FooterLink('Com funciona', focusNode: _howLink, onPressed: _openHowItWorks),
+            FooterLink('FAQ', onPressed: () => context.go('/faq')),
+            FooterLink('Política de privacitat', onPressed: () => context.go('/privacy')),
+            FooterLink(
               'GitHub',
               onPressed: () => launchUrl(Uri.parse('https://github.com/Entrevista-t/'), mode: LaunchMode.externalApplication),
             ),
@@ -290,36 +290,6 @@ class _LandingScreenState extends State<LandingScreen> with SingleTickerProvider
       child: FadeTransition(opacity: shown, alwaysIncludeSemantics: true, child: child),
     );
   }
-}
-
-class _FooterLink extends StatelessWidget {
-  final String label;
-  final VoidCallback? onPressed;
-  final FocusNode? focusNode;
-
-  const _FooterLink(this.label, {required this.onPressed, this.focusNode});
-
-  @override
-  Widget build(BuildContext context) => AppPressable(
-        onPressed: onPressed,
-        focusNode: focusNode,
-        link: true,
-        pressedScale: 1,
-        radius: BorderRadius.circular(kRadiusSm),
-        builder: (context, states) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kTapTarget, minWidth: kTapTarget),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(
-              label,
-              style: states.contains(WidgetState.hovered)
-                  ? TextStyle(color: context.colors.textPrimary, decoration: TextDecoration.underline)
-                  : null,
-            ),
-          ),
-        ),
-      );
 }
 
 /// The measures in a row that runs from right to left and stops under the pointer. With reduced motion it is a

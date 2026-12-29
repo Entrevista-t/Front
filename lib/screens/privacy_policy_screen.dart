@@ -1,21 +1,16 @@
 import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
-import '../services/api_service.dart';
-import '../services/nav.dart';
 import '../services/web_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../theme/breakpoints.dart';
-import '../widgets/account_menu.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/app_pressable.dart';
-import '../widgets/app_shell.dart';
-import '../widgets/screen_title.dart';
+import '../widgets/help_shell.dart';
 
 /// Privacy policy page, shown one section at a time or all at once, adapting header and footer to the mode.
 class PrivacyPolicyScreen extends StatefulWidget {
@@ -112,8 +107,6 @@ class PrivacyPolicyScreen extends StatefulWidget {
 }
 
 class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> with SingleTickerProviderStateMixin {
-  late final bool _demo;
-  bool _signedIn = false;
   int _current = 0;
   bool _all = false;
   bool _selectFocused = false;
@@ -126,8 +119,6 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> with SingleTi
   @override
   void initState() {
     super.initState();
-    _demo = ApiService.demo;
-    if (!_demo) _checkAuth();
     _selectFocus.addListener(_onSelectFocus);
     FocusManager.instance.addHighlightModeListener(_onHighlightMode);
     _sectionFade = AnimationController(
@@ -148,11 +139,6 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> with SingleTi
     super.dispose();
   }
 
-  Future<void> _checkAuth() async {
-    final loggedIn = await ApiService.isLoggedIn();
-    if (mounted && loggedIn != _signedIn) setState(() => _signedIn = loggedIn);
-  }
-
   void _onHighlightMode(FocusHighlightMode _) => _onSelectFocus();
 
   void _onSelectFocus() {
@@ -160,11 +146,6 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> with SingleTi
         lastInputWasKey &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     if (_selectFocused != show) setState(() => _selectFocused = show);
-  }
-
-  String? _validFrom(BuildContext context) {
-    final from = GoRouter.maybeOf(context) == null ? null : GoRouterState.of(context).uri.queryParameters['from'];
-    return from == 'evolucio' || from == 'informes' || from == 'preferencies' ? from : null;
   }
 
   void _go(int index) {
@@ -201,72 +182,26 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> with SingleTi
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final phone = context.isPhone;
-    final inApp = _demo || _signedIn;
-    final from = _validFrom(context);
-    final titleSize = phone ? 30.0 : 36.0;
-
-    return AppShell(
+    return HelpShell(
       title: 'Privacitat',
-      topAligned: true,
-      leading: _buildLeading(context, inApp, from),
-      center: inApp ? null : const SizedBox.shrink(),
-      trailing: inApp
-          ? [const AccountMenu()]
-          : [AppButton('Inicia sessió', kind: AppButtonKind.text, onPressed: () => context.go('/login'))],
-      footer: inApp
-          ? null
-          : _FooterLink(
-              'Preguntes freqüents',
-              onPressed: () => context.goApp(from == null ? '/faq' : '/faq?from=$from'),
-            ),
-      body: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ScreenTitle(
-            'Política de privacitat',
-            style: Theme.of(context)
-                .textTheme
-                .headlineLarge!
-                .copyWith(fontSize: titleSize, letterSpacing: titleSize * -.015),
+      heading: 'Política de privacitat',
+      otherLabel: 'Preguntes freqüents',
+      otherPath: '/faq',
+      children: [
+        const SizedBox(height: kS12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 34 * 16),
+          child: Text(
+            'Com recopilem, utilitzem i protegim les teves dades personals. Última actualització: abril 2026.',
+            textAlign: TextAlign.center,
+            style: appText(16, 500, height: 1.55, color: c.textSecondary),
           ),
-          const SizedBox(height: kS12),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 34 * 16),
-            child: Text(
-              'Com recopilem, utilitzem i protegim les teves dades personals. Última actualització: abril 2026.',
-              textAlign: TextAlign.center,
-              style: appText(16, 500, height: 1.55, color: c.textSecondary),
-            ),
-          ),
-          const SizedBox(height: kS16),
-          _buildPager(context),
-          const SizedBox(height: kS20),
-          _buildCard(context),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLeading(BuildContext context, bool inApp, String? from) {
-    if (!inApp) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIconButton(
-            AppIcons.back,
-            label: 'Torna a la portada',
-            onPressed: () => context.go('/landing'),
-          ),
-          const SizedBox(width: kS8),
-          AppBrand(onPressed: () => context.go('/landing')),
-        ],
-      );
-    }
-    return AppIconButton(
-      AppIcons.back,
-      label: from != null ? 'Torna al perfil' : 'Torna a l’inici',
-      onPressed: () => context.goApp(from != null ? '/profile?tab=$from' : '/home'),
+        ),
+        const SizedBox(height: kS16),
+        _buildPager(context),
+        const SizedBox(height: kS20),
+        _buildCard(context),
+      ],
     );
   }
 
@@ -473,32 +408,4 @@ class _Section {
   final String title;
   final String body;
   const _Section(this.title, this.body);
-}
-
-class _FooterLink extends StatelessWidget {
-  final String label;
-  final VoidCallback onPressed;
-
-  const _FooterLink(this.label, {required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) => AppPressable(
-        onPressed: onPressed,
-        link: true,
-        pressedScale: 1,
-        radius: BorderRadius.circular(kRadiusSm),
-        builder: (context, states) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kTapTarget, minWidth: kTapTarget),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(
-              label,
-              style: states.contains(WidgetState.hovered)
-                  ? TextStyle(color: context.colors.textPrimary, decoration: TextDecoration.underline)
-                  : null,
-            ),
-          ),
-        ),
-      );
 }

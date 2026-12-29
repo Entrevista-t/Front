@@ -1,19 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../services/api_service.dart';
-import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../theme/breakpoints.dart';
-import '../widgets/account_menu.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/app_pressable.dart';
-import '../widgets/app_shell.dart';
-import '../widgets/screen_title.dart';
+import '../widgets/help_shell.dart';
 
 const _issuesUrl = 'https://github.com/Entrevista-t/Front/issues/';
 
@@ -65,111 +60,49 @@ class FaqScreen extends StatefulWidget {
 }
 
 class _FaqScreenState extends State<FaqScreen> {
-  late final bool _demo;
-  bool _signedIn = false;
   int? _open = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _demo = ApiService.demo;
-    if (!_demo) _checkAuth();
-  }
-
-  Future<void> _checkAuth() async {
-    final loggedIn = await ApiService.isLoggedIn();
-    if (mounted && loggedIn != _signedIn) setState(() => _signedIn = loggedIn);
-  }
-
-  String? _validFrom(BuildContext context) {
-    final from = GoRouter.maybeOf(context) == null ? null : GoRouterState.of(context).uri.queryParameters['from'];
-    return from == 'evolucio' || from == 'informes' || from == 'preferencies' ? from : null;
-  }
-
-  String _privacyTarget(String? from) => from == null ? '/privacy' : '/privacy?from=$from';
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final phone = context.isPhone;
-    final inApp = _demo || _signedIn;
-    final from = _validFrom(context);
-    final titleSize = phone ? 30.0 : 36.0;
 
-    return AppShell(
+    return HelpShell(
       title: 'FAQ',
-      topAligned: true,
-      leading: _buildLeading(context, inApp, from),
-      center: inApp ? null : const SizedBox.shrink(),
-      trailing: inApp
-          ? [const AccountMenu()]
-          : [AppButton('Inicia sessió', kind: AppButtonKind.text, onPressed: () => context.go('/login'))],
-      footer: inApp
-          ? null
-          : _FooterLink('Política de privacitat', onPressed: () => context.goApp(_privacyTarget(from))),
-      body: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ScreenTitle(
-            'Preguntes freqüents',
-            style: Theme.of(context)
-                .textTheme
-                .headlineLarge!
-                .copyWith(fontSize: titleSize, letterSpacing: titleSize * -.015),
-          ),
-          SizedBox(height: phone ? 14 : 22),
-          _buildCard(context, from),
-          SizedBox(height: phone ? kS4 : 14),
-          DefaultTextStyle.merge(
-            style: appText(15, 500, color: c.textSecondary),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: kS24,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: kTapTarget),
-                  child: const Center(
-                    widthFactor: 1,
-                    heightFactor: 1,
-                    child: Text('No hi trobes el que busques?'),
-                  ),
+      heading: 'Preguntes freqüents',
+      otherLabel: 'Política de privacitat',
+      otherPath: '/privacy',
+      children: [
+        SizedBox(height: phone ? 14 : 22),
+        _buildCard(context),
+        SizedBox(height: phone ? kS4 : 14),
+        DefaultTextStyle.merge(
+          style: appText(15, 500, color: c.textSecondary),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: kS24,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: kTapTarget),
+                child: const Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text('No hi trobes el que busques?'),
                 ),
-                AppLink(
-                  'Obre una incidència a GitHub',
-                  onPressed: () => launchUrl(Uri.parse(_issuesUrl), mode: LaunchMode.externalApplication),
-                ),
-              ],
-            ),
+              ),
+              AppLink(
+                'Obre una incidència a GitHub',
+                onPressed: () => launchUrl(Uri.parse(_issuesUrl), mode: LaunchMode.externalApplication),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildLeading(BuildContext context, bool inApp, String? from) {
-    if (!inApp) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIconButton(
-            AppIcons.back,
-            label: 'Torna a la portada',
-            onPressed: () => context.go('/landing'),
-          ),
-          const SizedBox(width: kS8),
-          AppBrand(onPressed: () => context.go('/landing')),
-        ],
-      );
-    }
-    return AppIconButton(
-      AppIcons.back,
-      label: from != null ? 'Torna al perfil' : 'Torna a l’inici',
-      onPressed: () => context.goApp(from != null ? '/profile?tab=$from' : '/home'),
-    );
-  }
-
-  Widget _buildCard(BuildContext context, String? from) {
+  Widget _buildCard(BuildContext context) {
     final c = context.colors;
     final phone = context.isPhone;
     final pad = phone
@@ -200,7 +133,7 @@ class _FaqScreenState extends State<FaqScreen> {
                     open: _open == i,
                     onToggle: () => setState(() => _open = _open == i ? null : i),
                     answer: i == 5
-                        ? _buildPrivacyAnswer(context, from)
+                        ? _buildPrivacyAnswer(context)
                         : Text(
                             answer,
                             textAlign: TextAlign.start,
@@ -223,7 +156,7 @@ class _FaqScreenState extends State<FaqScreen> {
         color: context.colors.textSecondary,
       );
 
-  Widget _buildPrivacyAnswer(BuildContext context, String? from) {
+  Widget _buildPrivacyAnswer(BuildContext context) {
     final style = _answerStyle(context);
     return Text.rich(
       TextSpan(
@@ -236,7 +169,7 @@ class _FaqScreenState extends State<FaqScreen> {
             child: _InlineLink(
               'política de privacitat',
               style: style,
-              onPressed: () => context.goApp(_privacyTarget(from)),
+              onPressed: () => openHelp(context, '/privacy'),
             ),
           ),
           const TextSpan(text: '.'),
@@ -392,32 +325,4 @@ class _InlineLink extends StatelessWidget {
       ),
     );
   }
-}
-
-class _FooterLink extends StatelessWidget {
-  final String label;
-  final VoidCallback onPressed;
-
-  const _FooterLink(this.label, {required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) => AppPressable(
-        onPressed: onPressed,
-        link: true,
-        pressedScale: 1,
-        radius: BorderRadius.circular(kRadiusSm),
-        builder: (context, states) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kTapTarget, minWidth: kTapTarget),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(
-              label,
-              style: states.contains(WidgetState.hovered)
-                  ? TextStyle(color: context.colors.textPrimary, decoration: TextDecoration.underline)
-                  : null,
-            ),
-          ),
-        ),
-      );
 }
