@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
@@ -36,12 +37,23 @@ class InterviewScreen extends StatefulWidget {
     this.categoryName,
   });
 
+  /// The demo stores nothing, so it remembers its tutorial for as long as the page lives.
+  @visibleForTesting
+  static bool demoTutorialSeen = false;
+
   @override
   State<InterviewScreen> createState() => _InterviewScreenState();
 }
 
 class _InterviewScreenState extends State<InterviewScreen> {
+  static const _tutorialKey = 'interview_onboarding_shown';
+  // Report IDs in DemoData, indexed by category.
+  static const _demoReportByCategory = {'1': '3', '2': '8', '3': '1', '4': '6', '5': '9', '6': '10'};
+
   late final bool _demo = ApiService.demo;
+  bool _demoBack = false;
+  bool _onboardingOpen = false;
+  Timer? _demoSending;
   CameraController? _camera;
   List<CameraDescription> _cameras = [];
   int _selectedCameraIndex = 0;
@@ -64,7 +76,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
     super.initState();
     if (_demo) {
       // The demo asks for neither camera nor microphone.
-      _loadPrompt();
+      _loadDemo();
     } else {
       _init();
     }
@@ -73,6 +85,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _demoSending?.cancel();
     _stopFocus.dispose();
     unawaited(_camera?.dispose());
     super.dispose();
@@ -95,13 +108,16 @@ class _InterviewScreenState extends State<InterviewScreen> {
 
   Widget _buildBody() {
     if (_uploading) {
-      return const _InterviewStatus(
+      return _InterviewStatus(
         title: 'S’està enviant la resposta',
-        body: 'No tanquis la pàgina fins que acabi la pujada.',
+        body: _demo
+            ? 'És una simulació: no s’ha gravat ni es puja cap vídeo.'
+            : 'No tanquis la pàgina fins que acabi la pujada.',
         sending: true,
       );
     }
     if (_loading) {
+      if (_demo) return const AppSpinner();
       return const _InterviewStatus(
         title: 'Inicialitzant la càmera…',
         body: 'Si el navegador et demana permís per a la càmera i el micròfon, accepta’l.',
@@ -111,7 +127,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
       return _buildError(
         'No s’ha pogut carregar la pregunta',
         'Comprova la connexió i torna-ho a provar.',
-        _demo ? _loadPrompt : _init,
+        _demo ? _loadDemo : _init,
       );
     }
     if (!_permissionsGranted && !_demo) {
@@ -163,7 +179,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
         ),
         SizedBox(height: side ? 10 : 14),
         AppPressable(
-          onPressed: _recording || _starting ? null : () => showOnboardingDialog(context),
+          onPressed: _recording || _starting ? null : _openOnboarding,
           builder: (context, states) {
             final c = context.colors;
             final hover = states.contains(WidgetState.hovered);
@@ -209,8 +225,8 @@ class _InterviewScreenState extends State<InterviewScreen> {
             camera: _camera,
             demo: _demo,
             recording: _recording,
-            back: lens == CameraLensDirection.back,
-            showSwitch: _cameras.length > 1,
+            back: _demo ? _demoBack : lens == CameraLensDirection.back,
+            showSwitch: _demo || _cameras.length > 1,
             onSwitch: _recording || _starting || _switching ? null : _switchCamera,
           ),
         );
@@ -225,7 +241,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
     final controls = _RecordControls(
       recording: _recording,
       elapsed: _elapsed,
-      onStart: _demo || _starting || _switching ? null : _startRecording,
+      onStart: _starting || _switching ? null : _startRecording,
       onStop: _stopAndSubmit,
       stopFocus: _stopFocus,
     );
@@ -257,6 +273,34 @@ class _InterviewScreenState extends State<InterviewScreen> {
         ],
       ],
     );
+  }
+
+  Future<void> _loadDemo() async {
+    if (!await _loadPrompt() || !mounted) return;
+    if (!_demoReportByCategory.containsKey(widget.categoryId)) {
+      setState(() => _questionFailed = true);
+      return;
+    }
+    await _openOnboarding(onlyFirst: true);
+  }
+
+  Future<void> _openOnboarding({bool onlyFirst = false}) async {
+    if (_onboardingOpen || _recording || _starting) return;
+    _onboardingOpen = true;
+    try {
+      final prefs = _demo ? null : await SharedPreferences.getInstance();
+      if (!mounted || _recording || _starting || _uploading) return;
+      final seen = prefs == null ? InterviewScreen.demoTutorialSeen : prefs.getBool(_tutorialKey) ?? false;
+      if (onlyFirst && seen) return;
+      if (prefs == null) {
+        InterviewScreen.demoTutorialSeen = true;
+      } else {
+        unawaited(prefs.setBool(_tutorialKey, true));
+      }
+      await showOnboardingDialog(context);
+    } finally {
+      _onboardingOpen = false;
+    }
   }
 
   Future<bool> _loadPrompt() async {
@@ -311,7 +355,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
       if (!mounted) return;
       await _initCamera();
       if (!mounted) return;
-      if (_camera != null) unawaited(showOnboardingDialog(context));
+      if (_camera != null) unawaited(_openOnboarding(onlyFirst: true));
     } catch (e) {
       if (mounted) setState(() => _error = 'Error inicialitzant: $e');
     } finally {
@@ -368,7 +412,13 @@ class _InterviewScreenState extends State<InterviewScreen> {
   }
 
   Future<void> _switchCamera() async {
-    if (_cameras.length < 2 || _recording || _starting || _switching) return;
+    if (_recording || _starting || _switching) return;
+    if (_demo) {
+      setState(() => _demoBack = !_demoBack);
+      showToast(context, _demoBack ? 'Càmera del darrere' : 'Càmera frontal');
+      return;
+    }
+    if (_cameras.length < 2) return;
     setState(() => _switching = true);
     final nextIndex = (_selectedCameraIndex + 1) % _cameras.length;
     final next = _cameras[nextIndex];
@@ -385,8 +435,13 @@ class _InterviewScreenState extends State<InterviewScreen> {
   }
 
   Future<void> _startRecording() async {
+    if (_recording || _starting || _switching || _onboardingOpen) return;
+    if (_demo) {
+      _beginClock();
+      return;
+    }
     final camera = _camera;
-    if (_demo || _recording || _starting || _switching || camera == null || !camera.value.isInitialized) return;
+    if (camera == null || !camera.value.isInitialized) return;
     setState(() => _starting = true);
     try {
       await camera.startVideoRecording();
@@ -414,6 +469,17 @@ class _InterviewScreenState extends State<InterviewScreen> {
 
   Future<void> _stopAndSubmit() async {
     if (!_recording) return;
+    if (_demo) {
+      _timer?.cancel();
+      setState(() {
+        _recording = false;
+        _uploading = true;
+      });
+      _demoSending = Timer(const Duration(milliseconds: 3200), () {
+        if (mounted) context.goApp('/report-sent/${_demoReportByCategory[widget.categoryId]!}');
+      });
+      return;
+    }
     final camera = _camera;
     final question = _question;
     if (camera == null || question == null) {

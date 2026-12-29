@@ -1,10 +1,7 @@
 // The public demo asks nobody and stores nothing.
 const { APP, TOKEN, account, signIn, startApp, test, expect } = require('./fixtures');
 
-// The clicks at coordinates fit the old screens at this size.
 test.use({ viewport: { width: 1366, height: 768 }, api: account() });
-
-const RECORD_BUTTON = [683, 603];
 
 const goTo = async (page, address) => {
   await page.evaluate(to => { location.hash = to; }, address);
@@ -95,19 +92,45 @@ test('leaving the demo from the account menu keeps the stored session', async ({
   expect((await stored(page)).local).toEqual(seeded);
 });
 
-test('the interview of the demo touches neither camera nor microphone', async ({ page, apiCalls }) => {
+test('the demo simulates an interview without media calls, requests or storage', async ({ page, apiCalls }) => {
   await page.addInitScript(() => {
-    window.mediaCalls = 0;
-    const count = () => { window.mediaCalls++; return Promise.reject(new Error('not in the demo')); };
-    navigator.mediaDevices.getUserMedia = count;
-    window.MediaRecorder = function () { window.mediaCalls++; };
+    window.mediaCalls = [];
+    for (const method of ['getUserMedia', 'enumerateDevices']) {
+      navigator.mediaDevices[method] = () => {
+        window.mediaCalls.push(method);
+        return Promise.reject(new Error('Media is unavailable in the demo'));
+      };
+    }
+    window.MediaRecorder = function () { window.mediaCalls.push('MediaRecorder'); };
   });
-  await startApp(page, '/#/demo/interview/1');
-  await expect(text(page, 'Com funciona?')).toBeAttached();
-  await page.mouse.click(...RECORD_BUTTON);
-  await page.waitForTimeout(3000);
-  expect(await page.evaluate(() => window.mediaCalls)).toBe(0);
+  const interview = '/demo/interview/2';
+  await startApp(page, `/#${interview}`);
+  const tutorial = page.getByRole('dialog', { name: 'Et donem la benvinguda' });
+  await tutorial.getByRole('button', { name: 'Omet' }).click();
+  await expect(tutorial).toHaveCount(0);
+
+  const swap = lens => page.getByRole('button', { name: `Canvia de càmera, ara ${lens}` });
+  const start = page.getByRole('button', { name: 'Comença a gravar' });
+  const stop = page.getByRole('button', { name: 'Atura i envia' });
+  await swap('la frontal').click();
+  await expect(text(page, 'Càmera del darrere')).toBeAttached();
+  await swap('la del darrere').click();
+  await expect(text(page, 'Càmera frontal')).toBeAttached();
+  await start.click();
+  await expect(swap('la frontal')).toBeDisabled();
+  await expect(text(page, 'Gravació simulada')).toBeAttached();
+  await stop.click();
+  await expect(text(page, 'És una simulació: no s’ha gravat ni es puja cap vídeo.')).toBeAttached();
+  await expect(page).toHaveURL(`${APP}/#/demo/report-sent/8`);
+
+  await goTo(page, interview);
+  await expect(start).toBeVisible();
+  await expect(tutorial).toHaveCount(0);
+  await page.getByRole('button', { name: 'Com funciona?' }).click();
+  await expect(tutorial).toBeVisible();
+  expect(await page.evaluate(() => window.mediaCalls)).toEqual([]);
   expect(apiCalls).toEqual([]);
+  expect(await stored(page)).toEqual({ local: {}, session: [] });
 });
 
 test('a reload stays on the report of the demo', async ({ page }) => {
