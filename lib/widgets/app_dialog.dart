@@ -7,6 +7,7 @@ import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../theme/breakpoints.dart';
 import 'app_button.dart';
+import 'balanced_text.dart';
 
 /// Opens [child] as a modal dialog: fades in 350 ms and out 200 ms, keeps the focus inside and
 /// closes with Escape. [closeOnBackdrop] says whether a click outside also closes it.
@@ -132,7 +133,7 @@ class _ConfirmDialog extends StatelessWidget {
         children: [
           Semantics(
             header: true,
-            child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
+            child: BalancedText(title, textAlign: TextAlign.start, style: Theme.of(context).textTheme.headlineSmall!),
           ),
           const SizedBox(height: kS8),
           Text(body, style: appText(16, 500, height: 1.55, color: c.textSecondary)),

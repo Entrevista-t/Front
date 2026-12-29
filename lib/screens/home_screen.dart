@@ -375,10 +375,9 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              BalancedText(
                 'Cap categoria coincideix amb «${_searchController.text.trim()}»',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall,
+                style: Theme.of(context).textTheme.headlineSmall!,
               ),
               const SizedBox(height: kS6),
               Text(

@@ -8,6 +8,7 @@ import '../theme/app_text.dart';
 import '../theme/breakpoints.dart';
 import 'app_button.dart';
 import 'app_dialog.dart';
+import 'balanced_text.dart';
 
 /// One card of a [StepDialog].
 class StepCard {
@@ -123,7 +124,7 @@ class _StepDialogState extends State<StepDialog> {
           children: [
             Semantics(
               header: true,
-              child: Text(card.title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
+              child: BalancedText(card.title, style: Theme.of(context).textTheme.headlineSmall!),
             ),
             const SizedBox(height: kS8),
             DefaultTextStyle.merge(

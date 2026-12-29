@@ -74,7 +74,8 @@ class _CameraFrame extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (!live && !(compact && recording)) ...[
+                        // While recording, a low frame has no room for the icon under the badge.
+                        if (!live && !(recording && (compact || height < 200))) ...[
                           AppIcon(AppIcons.cam, size: 30, stroke: 1.2, color: c.textSecondary),
                           const SizedBox(height: kS6),
                         ],

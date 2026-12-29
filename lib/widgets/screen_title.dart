@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'balanced_text.dart';
+
 /// The title of a screen. It takes the focus when the screen opens, so that a screen reader reads it first and Tab
 /// goes on from there. It shows no ring, because nothing can be done with it.
 class ScreenTitle extends StatelessWidget {
@@ -20,7 +22,7 @@ class ScreenTitle extends StatelessWidget {
         child: Focus(
           autofocus: true,
           skipTraversal: true,
-          child: Text(text, textAlign: textAlign, style: style ?? Theme.of(context).textTheme.headlineLarge),
+          child: BalancedText(text, textAlign: textAlign, style: style ?? Theme.of(context).textTheme.headlineLarge!),
         ),
       );
 }

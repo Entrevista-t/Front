@@ -14,7 +14,7 @@ class MessageView extends StatelessWidget {
   final String body;
   final List<Widget> actions;
 
-  /// Something went wrong: the icon is red and the title is read out.
+  /// Something went wrong: the title is read out.
   final bool alert;
 
   const MessageView({
@@ -45,7 +45,7 @@ class MessageView extends StatelessWidget {
             color: c.glassBg,
             border: Border.all(color: c.borderSubtle),
           ),
-          child: AppIcon(icon, size: side ? 24 : 32, stroke: 1.3, color: alert ? c.low : c.accent),
+          child: AppIcon(icon, size: side ? 24 : 32, stroke: 1.3, color: icon == AppIcons.warn ? c.low : c.accent),
         ),
         SizedBox(height: side ? kS12 : 28),
         ConstrainedBox(

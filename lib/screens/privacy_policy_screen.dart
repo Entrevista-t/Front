@@ -10,6 +10,7 @@ import '../theme/breakpoints.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/app_pressable.dart';
+import '../widgets/balanced_text.dart';
 import '../widgets/help_shell.dart';
 
 /// Privacy policy page, shown one section at a time or all at once, adapting header and footer to the mode.
@@ -350,7 +351,7 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> with SingleTi
       children: [
         Semantics(
           header: true,
-          child: Text(
+          child: BalancedText(
             section.title,
             textAlign: TextAlign.start,
             style: appText(24, 400, serif: true, height: 1.15, spacing: 24 * -.015, color: c.textPrimary),

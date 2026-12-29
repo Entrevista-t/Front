@@ -18,6 +18,7 @@ import '../widgets/app_pressable.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/app_tabs.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/balanced_text.dart';
 import '../widgets/message_view.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/score_chart.dart';
@@ -394,8 +395,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           children: [
             Semantics(
                 header: true,
-                child: Text(title,
-                    style: Theme.of(context).textTheme.headlineSmall)),
+                child: BalancedText(title,
+                    style: Theme.of(context).textTheme.headlineSmall!)),
             const SizedBox(height: kS6),
             Text(body,
                 style: appText(16, 500,

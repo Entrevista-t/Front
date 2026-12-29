@@ -11,6 +11,7 @@ import '../theme/breakpoints.dart';
 import 'app_button.dart';
 import 'app_dialog.dart';
 import 'app_icons.dart';
+import 'balanced_text.dart';
 
 /// One step of the home spotlight tutorial.
 class TutorialStep {
@@ -231,10 +232,10 @@ class _TutorialOverlayState extends State<HomeTutorialOverlay>
                         Expanded(
                           child: Semantics(
                             header: true,
-                            child: Text(
+                            child: BalancedText(
                               step.title,
                               textAlign: TextAlign.left,
-                              style: Theme.of(context).textTheme.titleLarge,
+                              style: Theme.of(context).textTheme.titleLarge!,
                             ),
                           ),
                         ),

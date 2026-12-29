@@ -159,7 +159,7 @@ class RenderBalancedText extends RenderShiftedBox {
   void performLayout() {
     child!.layout(_childConstraints(constraints), parentUsesSize: true);
     size = constraints.constrain(child!.size);
-    final dx = _textAlign == TextAlign.left ? 0.0 : (size.width - child!.size.width) / 2;
+    final dx = _textAlign == TextAlign.left || _textAlign == TextAlign.start ? 0.0 : (size.width - child!.size.width) / 2;
     (child!.parentData as BoxParentData).offset = Offset(dx, 0);
   }
 }
