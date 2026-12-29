@@ -34,11 +34,6 @@ class _CameraFrame extends StatelessWidget {
         : context.isTiny
             ? const EdgeInsets.symmetric(horizontal: 28, vertical: 20)
             : EdgeInsets.symmetric(horizontal: context.isPhone ? 28 : 52, vertical: 28);
-    final hint = recording
-        ? 'La línia s’omple en un minut. Si et cal més temps, pots continuar.'
-        : demo
-            ? 'Aquí hi aniria la teva càmera. A la demo no es grava ni es puja res.'
-            : 'Centra’t dins del marc i comprova que hi hagi prou llum. Parla amb naturalitat durant aproximadament un minut.';
     return DecoratedBox(
       decoration: c.cardShadow(),
       child: Container(
@@ -56,40 +51,21 @@ class _CameraFrame extends StatelessWidget {
         children: [
           if (live) _CoverPreview(preview),
           IgnorePointer(child: CustomPaint(painter: _CameraCorners(c.borderStrong))),
-          if (!live || !recording || !compact)
-            Align(
-              alignment: live ? Alignment.bottomCenter : Alignment.center,
+          if (!live)
+            Center(
               child: Padding(
                 // While recording on a sideways phone the badge needs the room above the words.
-                padding: live
-                    ? EdgeInsets.fromLTRB(pad.left, kS12, pad.right, kS12)
-                    : pad.copyWith(top: pad.top + (side && recording ? 26 : 0)),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: live ? c.bgElevated : null,
-                    borderRadius: BorderRadius.circular(kRadiusMd),
-                  ),
-                  child: Padding(
-                    padding: live ? const EdgeInsets.symmetric(horizontal: kS8, vertical: kS4) : EdgeInsets.zero,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // While recording, a low frame has no room for the icon under the badge.
-                        if (!live && !(recording && (compact || height < 200))) ...[
-                          AppIcon(AppIcons.cam, size: 30, stroke: 1.2, color: c.textSecondary),
-                          const SizedBox(height: kS6),
-                        ],
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: 26 * (side ? 13.0 : 15.0)),
-                          child: Text(
-                            hint,
-                            textAlign: TextAlign.center,
-                            style: appText(side ? 13 : 15, 500, height: 1.45, color: c.textSecondary),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                padding: pad.copyWith(top: pad.top + (side && recording ? 26 : 0)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // While recording, a low frame has no room for the icon under the badge.
+                    if (!(recording && (compact || height < 200))) ...[
+                      AppIcon(AppIcons.cam, size: 30, stroke: 1.2, color: c.textSecondary),
+                      const SizedBox(height: kS6),
+                    ],
+                    _CameraHint(recording: recording, demo: demo),
+                  ],
                 ),
               ),
             ),
@@ -129,6 +105,30 @@ class _CameraFrame extends StatelessWidget {
         ],
       ),
     ));
+  }
+}
+
+class _CameraHint extends StatelessWidget {
+  final bool recording;
+  final bool demo;
+
+  const _CameraHint({required this.recording, required this.demo});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = context.isSide ? 13.0 : 15.0;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: 26 * size),
+      child: Text(
+        recording
+            ? 'La línia s’omple en un minut. Si et cal més temps, pots continuar.'
+            : demo
+                ? 'Aquí hi aniria la teva càmera. A la demo no es grava ni es puja res.'
+                : 'Centra’t dins del marc i comprova que hi hagi prou llum. Parla amb naturalitat durant aproximadament un minut.',
+        textAlign: TextAlign.center,
+        style: appText(size, 500, height: 1.45, color: context.colors.textSecondary),
+      ),
+    );
   }
 }
 

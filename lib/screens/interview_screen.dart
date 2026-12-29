@@ -134,11 +134,18 @@ class _InterviewScreenState extends State<InterviewScreen> {
 
   Future<bool> _confirmExit() async {
     // A refused token has signed the visitor out: there is no page left to stay on.
-    if (!await ApiService.isLoggedIn() || !mounted) return true;
+    final signedIn = await ApiService.isLoggedIn();
+    if (!mounted) return true;
+    if (!signedIn) {
+      _saySignedOut();
+      return true;
+    }
     final question = _discardQuestion = confirmDialog(
       context,
       title: 'Vols sortir sense enviar-la?',
-      body: 'La gravació només es conserva en aquesta pàgina. Si surts, es perdrà i hauràs de tornar a respondre.',
+      body: _uploading
+          ? 'La resposta encara s’està pujant. Si surts ara, pot ser que no arribi.'
+          : 'La gravació només es conserva en aquesta pàgina. Si surts, es perdrà i hauràs de tornar a respondre.',
       keep: 'Queda’t aquí',
       confirm: 'Descarta-la i surt',
     );
@@ -147,6 +154,9 @@ class _InterviewScreenState extends State<InterviewScreen> {
     if (leave) _dropGuard();
     return leave;
   }
+
+  /// The recording cannot be sent without a session, so at least say that it was not.
+  void _saySignedOut() => showToast(context, 'S’ha tancat la sessió: la resposta no s’ha enviat');
 
   /// Closes an open discard question as "stay", so that its answer cannot decide a navigation of the screen itself.
   Future<void> _closeQuestion() async {
@@ -367,6 +377,11 @@ class _InterviewScreenState extends State<InterviewScreen> {
           prompt,
           const SizedBox(height: 18),
           frame,
+          // Under the picture, not on it: visitors have to see themselves.
+          if (_camera != null) ...[
+            const SizedBox(height: kS12),
+            _CameraHint(recording: _recording, demo: false),
+          ],
           const SizedBox(height: kS16),
           progress,
           const SizedBox(height: kS4),
@@ -664,6 +679,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
       if (!signedIn) {
         // The refused token has signed the visitor out; an open question may have held the router back.
         _dropGuard();
+        _saySignedOut();
         context.goApp('/landing');
         return;
       }

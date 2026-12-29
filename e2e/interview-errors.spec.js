@@ -154,6 +154,7 @@ test.describe('with a refused token', () => {
     await startApp(page, `/#${INTERVIEW}`);
     await record(page);
     await button(page, 'Atura i envia').click();
+    await expect(page.getByText('S’ha tancat la sessió: la resposta no s’ha enviat').first()).toBeAttached();
     await expect(page).toHaveURL(`${APP}/#/landing`);
     await expect(page.getByText(DISCARD)).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('flutter.auth_token'))).toBeNull();
