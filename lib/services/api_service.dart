@@ -312,21 +312,6 @@ class ApiService {
 
   // ── Questions ──────────────────────────────────────────────────────────────
 
-  static Future<List<Question>> getQuestions(String categoryId) async {
-    await _loadToken();
-    final res = await _client.get(
-      Uri.parse('$_baseUrl/preguntas?categoria_id=$categoryId'),
-      headers: _jsonAuthHeaders,
-    );
-    if (res.statusCode == 200) {
-      return (jsonDecode(res.body) as List)
-          .map((e) => Question.fromJson(e))
-          .toList();
-    }
-    await _guard(res);
-    throw Exception('Error carregant preguntes');
-  }
-
   static Future<Question> getRandomQuestion(String categoryId) async {
     await _loadToken();
     final res = await _client.get(

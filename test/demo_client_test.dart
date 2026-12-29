@@ -52,7 +52,6 @@ void main() {
 
     expect((await ApiService.getUserProfile())['nom'], 'Compte demo');
     expect(await ApiService.getCategories(), hasLength(6));
-    expect(await ApiService.getQuestions('1'), hasLength(1));
     expect((await ApiService.getRandomQuestion('1')).id, '1');
     expect(await ApiService.getRecentSessions(), hasLength(7));
     expect((await ApiService.getHome()).samples, hasLength(6));

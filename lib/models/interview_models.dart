@@ -34,12 +34,6 @@ class Question {
         text: json['text_pregunta'] as String? ?? '',
         categoryId: json['id_categoria']?.toString() ?? '',
       );
-
-  static List<Question> fallback() => [
-        Question(id: '0', text: "Explica'm un repte que hagis resolt recentment.", categoryId: '0'),
-        Question(id: '0', text: 'Quines son les teves principals fortaleses?', categoryId: '0'),
-        Question(id: '0', text: "On et veus d'aqui a cinc anys?", categoryId: '0'),
-      ];
 }
 
 // ── Interview Sessions ───────────────────────────────────────────────────────
@@ -351,30 +345,4 @@ class InterviewResult {
       answerQualityScore: (metriques['answer_quality_score'] as num?)?.toDouble(),
     );
   }
-
-  static InterviewResult mock() => InterviewResult(
-        interviewId: 0,
-        status: 'completat',
-        transcript: 'He treballat en diversos projectes de software. '
-            "El meu enfocament principal es assegurar la qualitat del codi.",
-        questionText: 'Explica la teva experiència professional més rellevant.',
-        durationTotal: 120.0,
-        activeSpeechTime: 95.0,
-        confidenceIndex: 0.72,
-        communicationRhythmWpm: 142.0,
-        questionAlignment: 0.78,
-        discourseCoherence: 0.75,
-        informationDensity: 0.65,
-        specificityIndex: 0.70,
-        lexicalRichness: 0.68,
-        emotionDistribution: {'neutral': 0.55, 'happy': 0.25, 'surprise': 0.10, 'sad': 0.05, 'angry': 0.05},
-        dominantEmotion: 'neutral',
-        emotionalConsistency: 0.78,
-        llmFeedback: "La teva resposta mostra una bona comprensió del tema. "
-            "Has mantingut un to professional i has donat exemples concrets. "
-            "Per millorar, podries estructurar millor la teva resposta seguint "
-            "el mètode STAR (Situació, Tasca, Acció, Resultat) i reduir les "
-            "pauses llargues entre idees.",
-        answerQualityScore: 0.72,
-      );
 }

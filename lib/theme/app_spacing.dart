@@ -77,7 +77,6 @@ const kDurationFast = Duration(milliseconds: 150);
 const kDurationNormal = Duration(milliseconds: 300);
 const kDurationSlow = Duration(milliseconds: 500);
 const kDurationEntrance = Duration(milliseconds: 600);
-const kDurationFloat = Duration(seconds: 12);
 
 // ── Curve presets ────────────────────────────────────────────────────────────
 const kCurveEntrance = Curves.easeOutCubic;
