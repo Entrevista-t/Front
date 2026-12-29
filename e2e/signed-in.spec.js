@@ -6,14 +6,14 @@ const { APP, TOKEN, tokenUntil, account, signIn, startApp, openApp, test, expect
 const ui = {
   button: (page, text) => page.locator('flt-semantics[flt-tappable]', { hasText: text }).last(),
   text: (page, text) => page.getByText(text).first(),
-  // By type and order, not by hint: the hint stops naming the field as soon as it has text.
-  email: page => page.locator('input[type="text"]').last(),
-  password: page => page.locator('input[type="password"]'),
-  registerName: page => page.locator('input[type="text"]').first(),
+  email: page => page.getByRole('textbox', { name: 'Correu electrònic' }),
+  password: page => page.getByRole('textbox', { name: 'Contrasenya' }),
+  registerName: page => page.getByRole('textbox', { name: 'Nom', exact: true }),
+  consent: page => page.getByRole('checkbox', { name: 'Accepto la política de privacitat' }),
   profileName: page => page.locator('input[type="text"]').first(),
-  login: 'Iniciar sessió',
-  wrongPassword: 'Credencials incorrectes',
-  register: 'Crear compte',
+  login: 'Inicia sessió',
+  wrongPassword: 'El correu o la contrasenya no són correctes.',
+  register: 'Crea un compte',
   skipInterviewHelp: page => page.getByRole('button', { name: 'Omet' }),
   record: [683, 603],
   stop: 'Atura la gravació',
@@ -94,12 +94,43 @@ test.describe('with a new account', () => {
     await type(ui.registerName(page), 'Ada Prova');
     await type(ui.email(page), 'ada@example.test');
     await type(ui.password(page), 'Secret123');
+    await ui.consent(page).click();
+    await expect(ui.consent(page)).toBeChecked();
     const sent = page.waitForRequest(r => r.url().endsWith('/auth/register') && r.method() === 'POST');
     await ui.button(page, ui.register).click();
     expect((await sent).postDataJSON()).toEqual({ nom: 'Ada Prova', email: 'ada@example.test', password: 'Secret123' });
     await onRoute(page, '/home');
     expect(await storedToken(page)).toBe(TOKEN);
     expect(apiCalls.indexOf('POST /auth/register')).toBeLessThan(apiCalls.indexOf('POST /auth/login'));
+  });
+
+  test('the consent box is 22 px wide', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page, '/#/login?mode=register');
+    // A ticked box is a filled square: its width is that of the run of the fill's colour in the picture.
+    await ui.consent(page).click();
+    await expect(ui.consent(page)).toBeChecked();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(1000);
+    const box = await ui.consent(page).boundingBox();
+    const clip = { x: box.x - 8, y: box.y - 8, width: box.width + 16, height: box.height + 16 };
+    const picture = (await page.screenshot({ clip })).toString('base64');
+    const width = await page.evaluate(async data => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+      // The accent of the light theme, #4F52D9.
+      const columns = [];
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (Math.abs(pixels[i] - 79) + Math.abs(pixels[i + 1] - 82) + Math.abs(pixels[i + 2] - 217) < 30) {
+          columns.push((i / 4) % image.width);
+        }
+      }
+      return Math.max(...columns) - Math.min(...columns) + 1;
+    }, picture);
+    expect(Math.abs(width - 22)).toBeLessThanOrEqual(1);
   });
 });
 
