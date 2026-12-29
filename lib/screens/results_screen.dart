@@ -22,6 +22,7 @@ import '../widgets/message_view.dart';
 import '../widgets/metric_row.dart';
 import '../widgets/score_ring.dart';
 import '../widgets/screen_title.dart';
+import '../widgets/tab_panel.dart';
 
 part 'results_panels.dart';
 
@@ -66,7 +67,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   /// Whether the measures behind the content score are shown; kept while other tabs are open.
   bool _contentOpen = false;
-
   @override
   void initState() {
     super.initState();
@@ -290,66 +290,24 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
-  /// The card of the current tab. A change fades the new content in while the card takes its new height.
-  Widget _buildPanel(BuildContext context, InterviewResult r, String tab) {
-    final c = context.colors;
-    final still = MediaQuery.disableAnimationsOf(context);
-    final side = context.isSide, phone = context.isPhone;
-    final radius = side || phone ? kRadiusXl : kRadiusGlass;
-    Widget content = Padding(
-      padding: side
-          ? const EdgeInsets.symmetric(horizontal: 22, vertical: kS16)
-          : phone
-              ? const EdgeInsets.symmetric(horizontal: 18, vertical: kS16)
-              : EdgeInsets.symmetric(horizontal: context.isShort ? 28 : kS32, vertical: context.isShort ? 22 : 28),
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(tab),
-        tween: Tween(begin: 0, end: 1),
-        duration: still ? Duration.zero : const Duration(milliseconds: 250),
-        curve: Curves.ease,
-        builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
-        child: DefaultTextStyle.merge(
-          textAlign: TextAlign.start,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: switch (tab) {
-              'resposta' => _buildAnswer(context, r),
-              'veu' => _voicePanel(context, r),
-              'llenguatge' => _languagePanel(
-                  context,
-                  r,
-                  open: _contentOpen,
-                  onToggle: () => setState(() => _contentOpen = !_contentOpen),
-                ),
-              'expressio' => _buildExpression(context, r),
-              _ => _buildOverview(context, r),
-            },
-          ),
+  Widget _buildPanel(BuildContext context, InterviewResult r, String tab) => TabPanel(
+        tab: tab,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: switch (tab) {
+            'resposta' => _buildAnswer(context, r),
+            'veu' => _voicePanel(context, r),
+            'llenguatge' => _languagePanel(
+                context,
+                r,
+                open: _contentOpen,
+                onToggle: () => setState(() => _contentOpen = !_contentOpen),
+              ),
+            'expressio' => _buildExpression(context, r),
+            _ => _buildOverview(context, r),
+          },
         ),
-      ),
-    );
-    if (!still) {
-      content = AnimatedSize(
-        duration: const Duration(milliseconds: 280),
-        curve: const Cubic(.33, 1, .68, 1),
-        alignment: Alignment.topCenter,
-        child: content,
       );
-    }
-    return Container(
-      width: double.infinity,
-      decoration: c.cardShadow(radius),
-      // A Container, so that the border takes its own pixel as in the design.
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.glassBg,
-          border: Border.all(color: c.glassBorder),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        child: content,
-      ),
-    );
-  }
 
   Widget _buildVerdict(BuildContext context, String text) {
     final size = context.isSide ? 21.0 : (context.isPhone ? 24.0 : (context.isShort ? 25.0 : 28.0));
