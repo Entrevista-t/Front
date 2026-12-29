@@ -12,6 +12,7 @@ import '../widgets/app_icons.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/floating_glass_card.dart';
+import '../widgets/how_it_works.dart';
 import '../widgets/screen_title.dart';
 
 /// What a report measures.
@@ -58,6 +59,7 @@ class LandingScreen extends StatefulWidget {
 
 class _LandingScreenState extends State<LandingScreen> with SingleTickerProviderStateMixin {
   late final _enter = AnimationController(vsync: this, duration: _entrance);
+  final _howLink = FocusNode();
 
   @override
   void didChangeDependencies() {
@@ -73,6 +75,7 @@ class _LandingScreenState extends State<LandingScreen> with SingleTickerProvider
   @override
   void dispose() {
     _enter.dispose();
+    _howLink.dispose();
     super.dispose();
   }
 
@@ -253,8 +256,7 @@ class _LandingScreenState extends State<LandingScreen> with SingleTickerProvider
           alignment: tiny ? WrapAlignment.spaceBetween : WrapAlignment.center,
           spacing: tiny ? kS4 : (phone ? kS16 : 28),
           children: [
-            // Off until the steps it opens exist.
-            const _FooterLink('Com funciona', onPressed: null),
+            _FooterLink('Com funciona', focusNode: _howLink, onPressed: _openHowItWorks),
             _FooterLink('FAQ', onPressed: () => context.go('/faq')),
             _FooterLink('Política de privacitat', onPressed: () => context.go('/privacy')),
             _FooterLink(
@@ -265,6 +267,12 @@ class _LandingScreenState extends State<LandingScreen> with SingleTickerProvider
         ),
       ),
     );
+  }
+
+  Future<void> _openHowItWorks() async {
+    await showHowItWorks(context);
+    // A click does not give its target the focus, so closing alone would not bring it here.
+    if (mounted) _howLink.requestFocus();
   }
 
   /// Part of the entrance, in milliseconds from its start.
@@ -287,12 +295,14 @@ class _LandingScreenState extends State<LandingScreen> with SingleTickerProvider
 class _FooterLink extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
+  final FocusNode? focusNode;
 
-  const _FooterLink(this.label, {required this.onPressed});
+  const _FooterLink(this.label, {required this.onPressed, this.focusNode});
 
   @override
   Widget build(BuildContext context) => AppPressable(
         onPressed: onPressed,
+        focusNode: focusNode,
         link: true,
         pressedScale: 1,
         radius: BorderRadius.circular(kRadiusSm),

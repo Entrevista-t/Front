@@ -5,7 +5,9 @@ import 'package:app/screens/landing_screen.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/theme/motion.dart';
 import 'package:app/widgets/app_button.dart';
+import 'package:app/widgets/app_pressable.dart';
 import 'package:app/widgets/floating_glass_card.dart';
+import 'package:app/widgets/step_dialog.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -53,6 +55,36 @@ double _opacity(WidgetTester tester, String text) =>
         .value;
 
 double _chipAt(WidgetTester tester) => tester.getTopLeft(find.text(_chip).first).dx;
+
+const _stepTitles = ['Com funciona', 'Una resposta, tres lectures', 'Què canvia a la demo?', 'Com està fet?'];
+
+/// The button or link that has the focus, by its text.
+String? _focused() {
+  String? text;
+  void visit(Element element) {
+    final widget = element.widget;
+    if (widget is Text) text ??= widget.data;
+    element.visitChildren(visit);
+  }
+
+  FocusManager.instance.primaryFocus?.context?.visitChildElements(visit);
+  return text;
+}
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await _wait(tester, 500);
+}
+
+/// Tabs to the control with [text].
+Future<void> _tabTo(WidgetTester tester, String text) async {
+  for (var i = 0; i < 20 && _focused() != text; i++) {
+    await _key(tester, LogicalKeyboardKey.tab);
+  }
+  expect(_focused(), text);
+}
+
+Finder get _footerLink => find.widgetWithText(AppPressable, 'Com funciona');
 
 void main() {
   // The test font is one em wide per character, which would wrap where the real fonts do not.
@@ -174,6 +206,71 @@ void main() {
     await _wait(tester, 1000);
     expect(_chipAt(tester), at);
     expect((await SharedPreferences.getInstance()).getBool('motion_paused'), isTrue);
+    semantics.dispose();
+  });
+
+  testWidgets('"Com funciona": four steps by keyboard alone, and the last one leads into the demo', (tester) async {
+    await _open(tester);
+    await _wait(tester);
+    await _tabTo(tester, 'Com funciona');
+    await _key(tester, LogicalKeyboardKey.enter);
+    for (final (i, title) in _stepTitles.indexed) {
+      final dialog = find.byType(StepDialog);
+      expect(find.descendant(of: dialog, matching: find.text(title)), findsOneWidget);
+      expect(_focused(), i == 3 ? 'Entra a la demo' : 'Següent');
+      await _key(tester, LogicalKeyboardKey.enter);
+    }
+    expect(find.byType(StepDialog), findsNothing);
+    expect(_router.routerDelegate.currentConfiguration.uri.toString(), '/demo/home');
+  });
+
+  for (final (way, close) in <(String, Future<void> Function(WidgetTester))>[
+    ('Escape', (tester) => _key(tester, LogicalKeyboardKey.escape)),
+    ('Tanca', (tester) async {
+      await tester.tap(find.text('Tanca'));
+      await _wait(tester, 500);
+    }),
+    ('a click beside it', (tester) async {
+      await tester.tapAt(const Offset(10, 10));
+      await _wait(tester, 500);
+    }),
+  ]) {
+    testWidgets('"Com funciona" closes with $way, and the focus returns to the link', (tester) async {
+      await _open(tester);
+      await _wait(tester);
+      await tester.tap(_footerLink);
+      await _wait(tester, 500);
+      expect(find.byType(StepDialog), findsOneWidget);
+      await close(tester);
+      expect(find.byType(StepDialog), findsNothing);
+      expect(_focused(), 'Com funciona');
+    });
+  }
+
+  testWidgets('"Com funciona": the comparison names its rows and columns, at every size', (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final size in _sizes) {
+      await _open(tester, size: size, still: true);
+      await _wait(tester);
+      await tester.tap(_footerLink);
+      await _wait(tester, 500);
+      for (var step = 0; step < 4; step++) {
+        expect(tester.takeException(), isNull, reason: '$size, step ${step + 1}');
+        if (step == 2) {
+          for (final head in ['Aspecte', 'Demo', 'Amb compte', 'Càmera', 'Resultats', 'Informe PDF']) {
+            expect(tester.getSemantics(find.bySemanticsLabel(head)), containsSemantics(isHeader: true), reason: head);
+          }
+          expect(tester.getSemantics(find.text('No s’activa')), isNot(containsSemantics(isHeader: true)));
+        }
+        if (step < 3) {
+          await tester.tap(find.text('Següent'));
+          await _wait(tester, 500);
+        }
+      }
+      expect(find.text('Mira el codi a GitHub'), findsOneWidget);
+      await tester.tap(find.text('Tanca'));
+      await _wait(tester, 500);
+    }
     semantics.dispose();
   });
 
