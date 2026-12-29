@@ -89,7 +89,7 @@ test('leaving the demo from the account menu keeps the stored session', async ({
   await startApp(page, '/#/demo/home');
   await skipTutorial(page);
   await page.getByRole('button', { name: 'El teu compte' }).click();
-  await page.getByRole('button', { name: 'Surt de la demo' }).click();
+  await page.getByRole('group', { name: 'El teu compte' }).getByRole('button', { name: 'Surt de la demo' }).click();
   // The landing sends a signed-in visitor on to the real home.
   await expect(page).toHaveURL(`${APP}/#/home`, { timeout: 90_000 });
   await expect(text(page, 'Programació')).toBeAttached({ timeout: 90_000 });
