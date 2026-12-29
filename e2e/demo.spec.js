@@ -18,7 +18,7 @@ const stored = page => page.evaluate(() => ({
 }));
 // The tutorial covers the home screen the first time in every page.
 const skipTutorial = async page => {
-  const skip = page.locator('flt-semantics[flt-tappable]', { hasText: 'Ometre' }).last();
+  const skip = page.getByRole('button', { name: 'Omet' });
   await skip.click();
   await expect(skip).toHaveCount(0);
 };
@@ -48,6 +48,7 @@ test('home, a report, the profile and the FAQ ask for nothing but the files of t
     if (/^https?:$/.test(url.protocol)) requests.push(`${request.method()} ${url.origin}`);
   });
   await startApp(page, '/#/demo/home');
+  await skipTutorial(page);
   await expect(page.getByRole('button', { name: 'Finances' })).toBeAttached();
   await goTo(page, '/demo/results/1');
   await expect(text(page, 'El teu punt fort és la veu.')).toBeAttached();
@@ -154,7 +155,7 @@ test('a guest changes a photo and a name, and nothing is sent or stored', async 
   await goTo(page, '/demo/home');
   await expect(text(page, 'Finances')).toBeAttached();
   await page.waitForTimeout(3000);
-  await expect(page.getByText('Ometre')).toHaveCount(0);
+  await expect(page.getByText('Omet')).toHaveCount(0);
   expect(await stored(page)).toEqual({ local: {}, session: [] });
   expect(apiCalls).toEqual([]);
   expect(choosers).toBe(0);

@@ -25,6 +25,11 @@ const crosses = async (page, step, address) => {
 };
 const typed = (page, address) => () => page.evaluate(to => { location.hash = to; }, address).catch(() => {});
 const shows = (page, text) => expect(page.getByText(text).first()).toBeAttached();
+const skipTutorial = async page => {
+  const skip = page.getByRole('button', { name: 'Omet' });
+  await skip.click();
+  await expect(skip).toHaveCount(0);
+};
 
 test('1 a guest who leaves a waiting demo report asks the API nothing', async ({ page, apiCalls }) => {
   await startApp(page, '/#/demo/results/2');
@@ -81,10 +86,12 @@ test('4 landing, demo by a click, back and forward', async ({ page, apiCalls }) 
   page.on('load', () => loads++);
   await openApp(page, '/#/landing');
   await crosses(page, () => page.getByRole('button', { name: 'Entra a la demo' }).click(), '/demo/home');
+  await skipTutorial(page);
   await shows(page, 'Finances');
   await crosses(page, () => page.goBack({ waitUntil: 'commit' }), '/landing');
   await shows(page, 'Comença ara');
   await crosses(page, () => page.goForward({ waitUntil: 'commit' }), '/demo/home');
+  await skipTutorial(page);
   await shows(page, 'Finances');
   await crosses(page, () => page.goBack({ waitUntil: 'commit' }), '/landing');
   await page.waitForTimeout(5000);
@@ -101,6 +108,7 @@ test('4b a signed-in visitor leaves by the landing address, and goes back and fo
   await crosses(page, typed(page, '/landing'), '/home');
   await shows(page, 'Programació');
   await crosses(page, () => page.goBack({ waitUntil: 'commit' }), '/demo/home');
+  await skipTutorial(page);
   await shows(page, 'Finances');
   await crosses(page, () => page.goForward({ waitUntil: 'commit' }), '/home');
   await shows(page, 'Programació');

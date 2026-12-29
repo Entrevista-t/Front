@@ -38,12 +38,14 @@ const bool kDevBypassLogin = kDebugMode && false;
 /// Global theme notifier — accessible via [EntrevistatApp.themeNotifier].
 final _themeNotifier = ThemeNotifier();
 final _motionNotifier = MotionNotifier();
+bool _hasBuiltPage = false;
 
 const _demoDeletedKey = 'demoDeleted';
 
 bool _hasDemoExitNotice(Uri uri) => uri.queryParameters[_demoDeletedKey] == '1';
 
 CustomTransitionPage<void> _fadePage(BuildContext context, GoRouterState state, Widget child) {
+  _hasBuiltPage = true;
   final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300);
   final canShowExitNotice = state.uri.path == '/landing' || state.uri.path == '/home';
   return CustomTransitionPage<void>(
@@ -104,7 +106,10 @@ class _DemoExitNoticeState extends State<_DemoExitNotice> {
 List<GoRoute> _appRoutes(String prefix) => [
   GoRoute(path: '$prefix/faq', pageBuilder: (context, state) => _fadePage(context, state, const FaqScreen())),
   GoRoute(path: '$prefix/privacy', pageBuilder: (context, state) => _fadePage(context, state, const PrivacyPolicyScreen())),
-  GoRoute(path: '$prefix/home', pageBuilder: (context, state) => _fadePage(context, state, const HomeScreen())),
+  GoRoute(
+    path: '$prefix/home',
+    pageBuilder: (context, state) => _fadePage(context, state, HomeScreen(waitForTutorial: _hasBuiltPage)),
+  ),
   GoRoute(
     path: '$prefix/interview/:categoryId',
     pageBuilder: (context, state) => _fadePage(context, state, InterviewScreen(

@@ -18,7 +18,10 @@ import '../widgets/message_view.dart';
 import '../widgets/screen_title.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.waitForTutorial = false});
+
+  /// Adds time for the entrance when Home follows another app page.
+  final bool waitForTutorial;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -37,6 +40,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   bool _failed = false;
   bool _tutorialActive = false;
+  bool _tutorialOpened = false;
+  late final bool _waitForTutorial;
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
 
@@ -49,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _waitForTutorial = widget.waitForTutorial;
     _load();
   }
 
@@ -60,61 +66,65 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _checkOnboarding() async {
-    final prefs = _demo ? null : await SharedPreferences.getInstance();
-    final shown = prefs == null ? _demoTutorialSeen : prefs.getBool('home_onboarding_shown') ?? false;
-    if (!shown && mounted) {
-      // Wait for entrance animation to finish so targets are laid out
+    if (_categories.isEmpty) return;
+    final seen = _demo
+        ? _demoTutorialSeen
+        : (await SharedPreferences.getInstance()).getBool('home_onboarding_shown') ?? false;
+    if (seen || !mounted) return;
+
+    if (_waitForTutorial && !MediaQuery.disableAnimationsOf(context)) {
       await Future.delayed(const Duration(milliseconds: 600));
-      if (!mounted) return;
-      await _showTutorial();
-      _demoTutorialSeen = _demo;
-      await prefs?.setBool('home_onboarding_shown', true);
+    } else {
+      await WidgetsBinding.instance.endOfFrame;
     }
+    if (!mounted || ModalRoute.isCurrentOf(context) != true || _found.isEmpty || _tutorialOpened) return;
+    await _showTutorial();
   }
 
   Future<void> _showTutorial() async {
     if (_tutorialActive) return;
     _tutorialActive = true;
+    _tutorialOpened = true;
     final steps = [
       TutorialStep(
-        title: 'Benvingut/da!',
-        description:
-            'Aquesta és la teva pàgina principal. Des d\'aquí pots accedir '
-            'a totes les funcionalitats d\'Entrevista\'t.',
+        title: 'Et donem la benvinguda',
+        description: 'Aquesta és la teva pàgina principal. Des d’aquí arribes a tot.',
         targetKey: _welcomeKey,
-        icon: Icons.waving_hand_rounded,
-        accentColor: const Color(0xFF3B82F6),
+        icon: AppIcons.talk,
       ),
       TutorialStep(
         title: 'Cerca categories',
-        description:
-            'Utilitza el cercador per trobar ràpidament la categoria '
-            'professional que necessites.',
+        description: 'Escriu al cercador per trobar la categoria professional que necessites.',
         targetKey: _searchKey,
-        icon: Icons.search_rounded,
-        accentColor: const Color(0xFF14B8A6),
+        icon: AppIcons.search,
       ),
       TutorialStep(
-        title: 'Escull una categoria',
-        description:
-            'Selecciona una categoria per començar una entrevista simulada. '
-            'La IA et farà una pregunta aleatòria del sector escollit.',
+        title: 'Tria una categoria',
+        description: 'Quan en triïs una comença l’entrevista, amb una pregunta a l’atzar d’aquell sector.',
         targetKey: _gridKey,
-        icon: Icons.category_rounded,
-        accentColor: const Color(0xFFF59E0B),
+        icon: AppIcons.work,
       ),
       TutorialStep(
         title: 'El teu perfil',
-        description:
-            'Accedeix al teu perfil per veure l\'historial d\'entrevistes, '
-            'els resultats i gestionar el teu compte.',
+        description: 'Hi trobes l’historial d’entrevistes, els resultats i la gestió del compte.',
         targetKey: _profileKey,
-        icon: Icons.person_rounded,
-        accentColor: const Color(0xFF8B5CF6),
+        icon: AppIcons.user,
+        circular: true,
       ),
     ];
-    await startHomeTutorial(context, steps);
-    _tutorialActive = false;
+    try {
+      await startHomeTutorial(context, steps);
+      if (_demo) {
+        _demoTutorialSeen = true;
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getBool('home_onboarding_shown') != true) {
+          await prefs.setBool('home_onboarding_shown', true);
+        }
+      }
+    } finally {
+      _tutorialActive = false;
+    }
   }
 
   @override
