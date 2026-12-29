@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/interview_models.dart';
+import 'demo_client.dart';
 
 class ApiService {
   static const String passwordCriteriaMessage =
@@ -17,10 +18,14 @@ class ApiService {
 
   // Every request leaves through this client, so tests can answer it.
   static http.Client _http = http.Client();
-  static http.Client get _client => _http;
+  static final _demoClient = DemoClient();
+  static http.Client get _client => demo ? _demoClient : _http;
 
   @visibleForTesting
   static set httpClient(http.Client client) => _http = client;
+
+  /// Whether this page is the public demo. Set once, in main(), before runApp: crossing loads the page again.
+  static bool demo = false;
 
   static String? _token;
   static int? _userId;
@@ -89,7 +94,7 @@ class ApiService {
   // ── Token / header helpers ─────────────────────────────────────────────────
 
   static Future<void> _loadToken() async {
-    if (_token != null) return;
+    if (demo || _token != null) return;
     final prefs = await SharedPreferences.getInstance();
     _token = prefs.getString('auth_token');
     _userId = prefs.getInt('user_id');
@@ -386,6 +391,10 @@ class ApiService {
   static Future<http.Response> _get(String path) =>
       _client.get(Uri.parse('$_baseUrl$path'), headers: _jsonAuthHeaders);
 
+  /// A request that gets no answer counts as a failed lookup.
+  static Future<http.Response> _lookup(String path) =>
+      _get(path).catchError((Object _) => http.Response('', 503));
+
   /// The session list, newest first, with its question and category names.
   static Future<List<InterviewSession>> _sessions(
     http.Response sessionsRes,
@@ -444,7 +453,7 @@ class ApiService {
     );
     if (res.statusCode == 200) {
       final session = InterviewSession.fromJson(jsonDecode(res.body));
-      final lookups = await Future.wait([_get('/preguntas'), _get('/categorias')]);
+      final lookups = await Future.wait([_lookup('/preguntas'), _lookup('/categorias')]);
       _addNames([session], lookups[0], lookups[1]);
       return session;
     }

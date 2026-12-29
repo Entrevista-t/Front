@@ -187,4 +187,27 @@ void main() {
         _throwsMessage("Error en el processament de l'entrevista"));
     expect(calls, 1);
   });
+
+  test('an interview loads when a name lookup gets no answer', () async {
+    for (final failing in ['/preguntas', '/categorias']) {
+      _answer((r) async {
+        if (r.url.path == failing) throw http.ClientException('offline');
+        return _json(switch (r.url.path) {
+          '/preguntas' => [
+              {'id': 5, 'text_pregunta': 'Primera?', 'id_categoria': 3},
+            ],
+          '/categorias' => [
+              {'id': 3, 'nom': 'General'},
+            ],
+          _ => {'id': 1, 'id_pregunta': 5, 'data_hora': '2026-12-01T10:00:00'},
+        });
+      });
+
+      final session = await ApiService.getInterviewById('1');
+
+      expect(session.date, DateTime(2026, 12, 1, 10), reason: failing);
+      expect(session.categoryName, isNull, reason: failing);
+      expect(session.questionText, failing == '/preguntas' ? isNull : 'Primera?');
+    }
+  });
 }

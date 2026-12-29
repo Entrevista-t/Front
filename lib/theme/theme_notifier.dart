@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/api_service.dart';
+
 /// Manages the current [ThemeMode] for the app.
 ///
 /// Wrap the MaterialApp in a [ListenableBuilder] listening to this notifier
@@ -22,6 +24,7 @@ class ThemeNotifier extends ChangeNotifier {
     if (_mode == mode) return;
     _mode = mode;
     notifyListeners();
+    if (ApiService.demo) return; // a choice made in the demo ends with the page
     SharedPreferences.getInstance().then((prefs) => prefs.setString(_key, isDark ? 'dark' : 'light'));
   }
 

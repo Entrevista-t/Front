@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/api_service.dart';
 import '../services/web_bridge.dart';
 
 /// The visitor's "stop the movement" switch. It stops the loops only; reduced motion, asked of the system, is
@@ -20,6 +21,7 @@ class MotionNotifier extends ChangeNotifier {
     if (on == _paused) return;
     _paused = on;
     notifyListeners();
+    if (ApiService.demo) return; // a choice made in the demo ends with the page
     SharedPreferences.getInstance().then((prefs) => prefs.setBool(_key, on));
   }
 

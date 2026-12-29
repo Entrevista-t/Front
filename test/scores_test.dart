@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app/models/interview_models.dart';
 import 'package:app/services/api_service.dart';
+import 'package:app/services/demo_data.dart';
 
 // Invented measures in the shape of the API. `stability` is a deviation: 1 minus the score.
 Map<String, dynamic> _metrics(
@@ -86,6 +87,15 @@ void main() {
       }
       expect(r.label, 'Correcte');
     });
+
+    test('demo interview $id has the same figures', () {
+      final interview = DemoData.interviews.singleWhere((i) => i['id'] == id);
+      final r = _result(interview['metriques'] as Map<String, dynamic>);
+      expect(r.overallScore, closeTo(row[7], 0.01));
+      expect(r.voiceScore, closeTo(row[8], 0.01));
+      expect(r.languageScore, closeTo(row[9], 0.01));
+      expect(r.expressionScore, closeTo(row[10], 0.01));
+    });
   }
 
   test('sessions 2 and 4, in progress and failed, have no score', () {
@@ -110,6 +120,18 @@ void main() {
     expect(bestScore(history, 'Màrqueting'), 61);
     expect(bestScore(history, 'Finances'), isNull);
     expect(meanScore([]), isNull);
+  });
+
+  test('the demo history has the mean and best of the design', () {
+    SharedPreferences.setMockInitialValues({});
+    ApiService.demo = true;
+    addTearDown(() => ApiService.demo = false);
+    return ApiService.getHome().then((home) {
+      expect(meanScore(home.sessions), 64);
+      expect(bestScore(home.sessions, _software), 69);
+      expect(bestScore(home.sessions, 'General'), 72);
+      expect(bestScore(home.sessions, 'Màrqueting'), 61);
+    });
   });
 
   final noStability = <String, void Function(Map<String, dynamic>)>{
