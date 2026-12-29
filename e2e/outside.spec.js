@@ -2,10 +2,11 @@ const { account, signIn, startApp, test, expect } = require('./fixtures');
 
 // No screen asks another host: fonts and the drawing engine come from this site. fixtures.js answers every other
 // host with a failure and lists it in `outside`.
-const opensCleanly = async ({ page, outside }, path) => {
+const opensCleanly = async ({ page, outside }, path, waitForScreen = () => {}) => {
   const asked = [];
   page.on('request', request => asked.push(request.url()));
   await startApp(page, path);
+  await waitForScreen();
   await page.waitForTimeout(5000); // fonts are asked for after the first frames
   expect([...outside]).toEqual([]);
   // A request there means that a font or a character the app needs is not bundled.
@@ -29,8 +30,8 @@ test.describe('signed in', () => {
     ['profile', '/#/profile', 'GET /entrevistas/me'],
   ]) {
     test(`${name} asks only this site and the API`, async ({ page, outside, apiCalls }) => {
-      await opensCleanly({ page, outside }, path);
-      expect(apiCalls).toContain(call); // the screen itself was reached, not only the loading page
+      // Camera initialization can take longer than the wait for delayed fonts.
+      await opensCleanly({ page, outside }, path, () => expect.poll(() => apiCalls, { timeout: 30_000 }).toContain(call));
     });
   }
 });
