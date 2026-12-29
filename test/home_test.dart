@@ -221,6 +221,14 @@ void main() {
     expect(find.text('Millor puntuació: 80'), findsOneWidget);
     expect(find.textContaining('Millor puntuació:'), findsNWidgets(2));
 
+    // One analysed session reads as one.
+    final several = _sessions;
+    await tester.pumpWidget(const SizedBox());
+    _sessions = [_session(1, 2, 'completat', quality: 0.72)];
+    await _open(tester);
+    expect(find.text('1 sessió amb informe'), findsOneWidget);
+    _sessions = several;
+
     // Phone and sideways hide the session count, keep mean and link.
     for (final size in const [Size(390, 844), Size(844, 390)]) {
       await tester.pumpWidget(const SizedBox());

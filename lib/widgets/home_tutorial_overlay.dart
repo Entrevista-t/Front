@@ -210,93 +210,96 @@ class _TutorialOverlayState extends State<HomeTutorialOverlay>
                 border: Border.all(color: c.borderSubtle),
                 boxShadow: c.raisedShadow,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      ExcludeSemantics(
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: c.tint),
-                          child: AppIcon(step.icon, size: kIconSize, color: c.accent),
-                        ),
-                      ),
-                      const SizedBox(width: kS12),
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            step.title,
-                            textAlign: TextAlign.left,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: kS12),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          '${_step + 1} de ${widget.steps.length}',
-                          style: appText(14, 500, height: 1.5, color: c.textSecondary).copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    step.description,
-                    textAlign: TextAlign.left,
-                    style: appText(15, 500, height: 1.55, color: c.textSecondary),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Wrap(
-                      alignment: _step > 0 ? WrapAlignment.spaceBetween : WrapAlignment.end,
-                      spacing: kS4,
-                      runSpacing: kS4,
+              // Scrolls when the window is lower than the card, as at 400 % zoom.
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
                       children: [
-                        if (_step > 0)
-                          AppButton(
-                            'Anterior',
-                            kind: AppButtonKind.text,
-                            compact: true,
-                            inset: inset,
-                            onPressed: () => _go(_step - 1),
+                        ExcludeSemantics(
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: c.tint),
+                            child: AppIcon(step.icon, size: kIconSize, color: c.accent),
                           ),
-                        Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: kS4,
-                          runSpacing: kS4,
-                          children: [
-                            AppButton(
-                              last ? 'Tanca' : 'Omet',
-                              kind: AppButtonKind.text,
-                              compact: true,
-                              inset: inset,
-                              muted: true,
-                              onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        const SizedBox(width: kS12),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              step.title,
+                              textAlign: TextAlign.left,
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
-                            AppButton(
-                              last ? 'Entesos' : 'Següent',
-                              key: const ValueKey('primary'),
-                              compact: true,
-                              inset: inset,
-                              autofocus: true,
-                              focusNode: _primary,
-                              onPressed: last ? () => Navigator.of(context).pop() : () => _go(_step + 1),
+                          ),
+                        ),
+                        const SizedBox(width: kS12),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${_step + 1} de ${widget.steps.length}',
+                            style: appText(14, 500, height: 1.5, color: c.textSecondary).copyWith(
+                              fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
                             ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    Text(
+                      step.description,
+                      textAlign: TextAlign.left,
+                      style: appText(15, 500, height: 1.55, color: c.textSecondary),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Wrap(
+                        alignment: _step > 0 ? WrapAlignment.spaceBetween : WrapAlignment.end,
+                        spacing: kS4,
+                        runSpacing: kS4,
+                        children: [
+                          if (_step > 0)
+                            AppButton(
+                              'Anterior',
+                              kind: AppButtonKind.text,
+                              compact: true,
+                              inset: inset,
+                              onPressed: () => _go(_step - 1),
+                            ),
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: kS4,
+                            runSpacing: kS4,
+                            children: [
+                              AppButton(
+                                last ? 'Tanca' : 'Omet',
+                                kind: AppButtonKind.text,
+                                compact: true,
+                                inset: inset,
+                                muted: true,
+                                onPressed: () => Navigator.of(context).pop(),
+                              ),
+                              AppButton(
+                                last ? 'Entesos' : 'Següent',
+                                key: const ValueKey('primary'),
+                                compact: true,
+                                inset: inset,
+                                autofocus: true,
+                                focusNode: _primary,
+                                onPressed: last ? () => Navigator.of(context).pop() : () => _go(_step + 1),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

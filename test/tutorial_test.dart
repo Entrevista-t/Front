@@ -28,6 +28,7 @@ const _sizes = [
   Size(390, 844),
   Size(360, 740),
   Size(844, 390),
+  Size(320, 568),
 ];
 
 final _realCategories = [
@@ -191,6 +192,7 @@ void main() {
         final target = _target(tester, i);
         expect(target.isEmpty, isFalse, reason: 'step ${i + 1} has a visible target');
         expect(_holeRRect(tester).contains(target.center), isTrue, reason: 'step ${i + 1} spotlights its target');
+        if (i == 2) expect(_holeRRect(tester).height, greaterThanOrEqualTo(60), reason: 'a category row shows');
         expect(card.overlaps(target), isFalse, reason: 'step ${i + 1} overlaps target at $size ($card vs $target)');
 
         await tester.tap(find.text(i == 3 ? 'Entesos' : 'Següent'));
@@ -200,6 +202,18 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('at 400 % zoom the card scrolls to its buttons', (tester) async {
+    await _open(tester, size: const Size(320, 200));
+    await tester.tap(find.byWidgetPredicate((w) => w is AppIconButton && w.label == 'Com funciona?'));
+    await _settle(tester);
+    await tester.ensureVisible(find.text('Omet'));
+    await _settle(tester);
+    await tester.tap(find.text('Omet'));
+    await _settle(tester);
+    expect(_card(), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('keyboard navigation, Escape, and closing at every step work', (tester) async {
     await _open(tester);

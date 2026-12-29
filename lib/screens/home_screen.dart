@@ -299,7 +299,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (!small)
                 Text.rich(TextSpan(children: [
                   TextSpan(text: '$analysed', style: numberStyle),
-                  const TextSpan(text: ' sessions amb informe'),
+                  TextSpan(text: analysed == 1 ? ' sessió amb informe' : ' sessions amb informe'),
                 ])),
               history,
             ] else if (inProgress) ...[
@@ -321,7 +321,7 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final category in found) {
       if (!_samples.containsKey(category.id)) continue;
       first ??= category;
-      if (category.name == 'General') general ??= category;
+      if (category.name.endsWith('General')) general ??= category;
       if (category.id == _sampleCategoryId) picked = category;
     }
     picked ??= general ?? first;
