@@ -14,7 +14,7 @@ const ui = {
   login: 'Iniciar sessió',
   wrongPassword: 'Credencials incorrectes',
   register: 'Crear compte',
-  skipInterviewHelp: 'Ometre',
+  skipInterviewHelp: page => page.getByRole('button', { name: 'Omet' }),
   record: [683, 603],
   stop: 'Atura la gravació',
   saveProfile: 'Guardar canvis',
@@ -107,8 +107,8 @@ test.describe('signed in', () => {
   test('interview: record, stop, one upload, then the sent screen', async ({ page, apiCalls }) => {
     test.slow();
     await openApp(page, '/#/interview/1?name=Programaci%C3%B3');
-    await ui.button(page, ui.skipInterviewHelp).click();
-    await expect(ui.button(page, ui.skipInterviewHelp)).toHaveCount(0);
+    await ui.skipInterviewHelp(page).click();
+    await expect(ui.skipInterviewHelp(page)).toHaveCount(0);
     await page.mouse.click(...ui.record);
     await expect(ui.button(page, ui.stop)).toBeVisible();
     await page.waitForTimeout(2000); // something to record
