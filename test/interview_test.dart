@@ -55,6 +55,8 @@ void main() {
     final camera = find.byKey(const ValueKey('camera-frame'));
     expect(tester.getTopLeft(camera).dx, greaterThan(tester.getTopRight(tutorial).dx));
     expect(tester.getTopLeft(camera).dy, lessThan(tester.getBottomLeft(tutorial).dy));
+    final start = find.text('Comença a gravar');
+    expect(tester.getCenter(start).dx, greaterThan(tester.getTopLeft(camera).dx));
     expect(tester.takeException(), isNull);
   });
 

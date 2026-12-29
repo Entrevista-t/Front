@@ -355,11 +355,13 @@ class _InterviewScreenState extends State<InterviewScreen> {
             ],
           ),
           const SizedBox(height: kS8),
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 18,
-            children: [controls, progress],
+          // The design's cells: the bar under the question, the button under the camera.
+          Row(
+            children: [
+              Expanded(flex: 5, child: Center(child: progress)),
+              const SizedBox(width: 28),
+              Expanded(flex: 4, child: Center(child: controls)),
+            ],
           ),
         ] else ...[
           prompt,
