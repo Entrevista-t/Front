@@ -50,7 +50,7 @@ test('home, a report, the profile and the FAQ ask for nothing but the files of t
   await startApp(page, '/#/demo/home');
   await expect(page.getByRole('button', { name: 'Finances' })).toBeAttached();
   await goTo(page, '/demo/results/1');
-  await expect(text(page, 'A pràctiques, l’aplicació trigava')).toBeAttached();
+  await expect(text(page, 'El teu punt fort és la veu.')).toBeAttached();
   await goTo(page, '/demo/profile');
   await expect(text(page, 'Compte demo')).toBeAttached();
   await goTo(page, '/demo/faq');
@@ -112,10 +112,10 @@ test('the interview of the demo touches neither camera nor microphone', async ({
 
 test('a reload stays on the report of the demo', async ({ page }) => {
   await startApp(page, '/#/demo/results/3');
-  const transcript = text(page, 'Primer miro que faci el que toca');
-  await expect(transcript).toBeAttached();
+  const date = text(page, '12 de desembre de 2026');
+  await expect(date).toBeAttached();
   await page.reload();
-  await expect(transcript).toBeAttached({ timeout: 90_000 });
+  await expect(date).toBeAttached({ timeout: 90_000 });
   await expect(page).toHaveURL(`${APP}/#/demo/results/3`);
 });
 

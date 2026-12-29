@@ -17,6 +17,7 @@ const ui = {
   skipInterviewHelp: page => page.getByRole('button', { name: 'Omet' }),
   record: [683, 603],
   stop: 'Atura la gravació',
+  answerTab: page => page.getByRole('radio', { name: 'Resposta' }),
   saveProfile: 'Guardar canvis',
   photo: [719, 180],
   accountMenu: page => page.getByRole('button', { name: 'El teu compte' }),
@@ -161,6 +162,7 @@ test.describe('signed in', () => {
 
   test('the report shows the transcript and the feedback', async ({ page, apiCalls }) => {
     await openApp(page, '/#/results/7');
+    await ui.answerTab(page).click();
     await expect(ui.text(page, 'Una API és un contracte entre dos programes.')).toBeAttached();
     await expect(ui.text(page, 'afegeix un exemple concret')).toBeAttached();
     expect(apiCalls).toContain('GET /entrevistas/7/informe');
