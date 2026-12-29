@@ -95,6 +95,34 @@ void main() {
     }
   });
 
+  testWidgets('each card goes round in its own time', (tester) async {
+    Widget cards({bool disableAnimations = false}) => MaterialApp(
+          theme: AppTheme.light(),
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: disableAnimations),
+            child: const Column(children: [
+              FloatingGlassCard(child: Text('a')),
+              FloatingGlassCard(period: Duration(seconds: 24), child: Text('b')),
+            ]),
+          ),
+        );
+    double moved(String text) => tester
+        .widget<Transform>(find.ancestor(of: find.text(text), matching: find.byType(Transform)).first)
+        .transform
+        .getTranslation()
+        .length;
+
+    await tester.pumpWidget(cards());
+    await tester.pump(); // the loop starts to count from its first tick
+    await tester.pump(const Duration(seconds: 22));
+    expect(moved('a'), closeTo(0, .01));
+    expect(moved('b'), greaterThan(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(cards(disableAnimations: true));
+    expect([moved('a'), moved('b')], [0, 0]);
+  });
+
   test('the theme and the pause are saved and read again', () async {
     EntrevistatApp.themeNotifier.setMode(ThemeMode.dark);
     EntrevistatApp.motionNotifier.paused = true;

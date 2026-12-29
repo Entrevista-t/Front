@@ -12,14 +12,16 @@ class FloatingGlassCard extends StatefulWidget {
 
   /// How far into the loop the card starts, so that cards do not move together.
   final Duration delay;
-  final double opacity;
+
+  /// One round of the loop.
+  final Duration period;
 
   const FloatingGlassCard({
     super.key,
     required this.child,
     this.width = 280,
     this.delay = Duration.zero,
-    this.opacity = 0.55,
+    this.period = const Duration(seconds: 22),
   });
 
   @override
@@ -28,8 +30,6 @@ class FloatingGlassCard extends StatefulWidget {
 
 class _FloatingGlassCardState extends State<FloatingGlassCard>
     with SingleTickerProviderStateMixin {
-  static const _period = Duration(seconds: 22);
-
   /// Where the card is at each third of the loop: offset and tilt in degrees.
   static const _frames = [
     (Offset.zero, 0.0),
@@ -43,8 +43,8 @@ class _FloatingGlassCardState extends State<FloatingGlassCard>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: _period)
-      ..value = widget.delay.inMilliseconds / _period.inMilliseconds % 1;
+    _ctrl = AnimationController(vsync: this, duration: widget.period)
+      ..value = widget.delay.inMilliseconds / widget.period.inMilliseconds % 1;
   }
 
   @override
@@ -58,6 +58,9 @@ class _FloatingGlassCardState extends State<FloatingGlassCard>
     _ctrl.dispose();
     super.dispose();
   }
+
+  /// The colour with [share] of its opacity: the card is fainter than the other glass.
+  Color _faded(Color color, double share) => color.withValues(alpha: color.a * share);
 
   @override
   Widget build(BuildContext context) {
@@ -79,19 +82,15 @@ class _FloatingGlassCardState extends State<FloatingGlassCard>
           child: child,
         );
       },
-      child: Opacity(
-        opacity: widget.opacity,
-        child: Container(
-          width: widget.width,
-          padding: const EdgeInsets.all(kS20),
-          decoration: BoxDecoration(
-            color: context.colors.glassBg,
-            borderRadius: BorderRadius.circular(kRadiusGlass),
-            border: Border.all(color: context.colors.glassBorder, width: 1),
-            boxShadow: kShadowGlass,
-          ),
-          child: widget.child,
+      child: Container(
+        width: widget.width,
+        padding: const EdgeInsets.symmetric(horizontal: kS20, vertical: 18),
+        decoration: BoxDecoration(
+          color: _faded(context.colors.glassBg, .55),
+          borderRadius: BorderRadius.circular(kRadiusGlass),
+          border: Border.all(color: _faded(context.colors.glassBorder, .7)),
         ),
+        child: widget.child,
       ),
     );
   }

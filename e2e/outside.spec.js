@@ -2,22 +2,17 @@ const { account, signIn, startApp, test, expect } = require('./fixtures');
 
 // No screen asks another host: fonts and the drawing engine come from this site. fixtures.js answers every other
 // host with a failure and lists it in `outside`.
-const opensCleanly = async ({ page, outside }, path, { fallbackFonts = true } = {}) => {
+const opensCleanly = async ({ page, outside }, path) => {
   const asked = [];
   page.on('request', request => asked.push(request.url()));
   await startApp(page, path);
   await page.waitForTimeout(5000); // fonts are asked for after the first frames
   expect([...outside]).toEqual([]);
   // A request there means that a font or a character the app needs is not bundled.
-  if (fallbackFonts) expect(asked.filter(url => url.includes('/assets/fallback-fonts/'))).toEqual([]);
+  expect(asked.filter(url => url.includes('/assets/fallback-fonts/'))).toEqual([]);
 };
 
-test('landing asks no other host', async ({ page, outside }) => {
-  // The old landing screen still uses emoji, which no bundled font has; T11 replaces it and removes this exclusion.
-  await opensCleanly({ page, outside }, '/#/landing', { fallbackFonts: false });
-});
-
-for (const name of ['login', 'faq', 'privacy']) {
+for (const name of ['landing', 'login', 'faq', 'privacy']) {
   test(`${name} asks only this site`, async ({ page, outside }) => {
     await opensCleanly({ page, outside }, `/#/${name}`);
   });

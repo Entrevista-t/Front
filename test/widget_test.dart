@@ -17,6 +17,6 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
 
     // The landing screen renders the app title
-    expect(find.text("Entrevista't"), findsOneWidget);
+    expect(find.text('Entrevista’t'), findsOneWidget);
   });
 }

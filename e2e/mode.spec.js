@@ -76,11 +76,11 @@ test('3 a refusal that comes too late does not sign out', async ({ context, page
   expect(await store(page)).toBe(before);
 });
 
-test('4 landing, demo by a changed address, back and forward', async ({ page, apiCalls }) => {
+test('4 landing, demo by a click, back and forward', async ({ page, apiCalls }) => {
   let loads = 0;
   page.on('load', () => loads++);
   await openApp(page, '/#/landing');
-  await crosses(page, typed(page, '/demo/home'), '/demo/home');
+  await crosses(page, () => page.getByRole('button', { name: 'Entra a la demo' }).click(), '/demo/home');
   await shows(page, 'Finances');
   await crosses(page, () => page.goBack({ waitUntil: 'commit' }), '/landing');
   await shows(page, 'Comença ara');
