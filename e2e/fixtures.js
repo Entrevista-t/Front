@@ -15,9 +15,10 @@ const { test: base, expect } = require('@playwright/test');
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
-// A made-up token that expires in 2100: the app only reads `exp`.
-const TOKEN = ['{"alg":"HS256"}', '{"sub":"1","exp":4102444800}', 'x']
+// A made-up token: the app only reads `exp` (in seconds).
+const tokenUntil = exp => ['{"alg":"HS256"}', JSON.stringify({ sub: '1', exp }), 'x']
   .map(part => Buffer.from(part).toString('base64url')).join('.');
+const TOKEN = tokenUntil(4102444800); // 2100
 
 const USER = { id: 1, nom: 'Ada Prova', email: 'ada@example.test', data_creacio: '2026-01-10T10:00:00', url_foto: null };
 const CATEGORY = { id: 1, nom: 'Programació', descripcio: 'Preguntes de prova' };
@@ -64,17 +65,25 @@ const account = ({ newAccount = false, status = {} } = {}) => ({
 
 // Starts the browser as a visitor who is already signed in and has seen the home tutorial. Runs once per tab, so a
 // reload keeps whatever the app has stored since.
-const signIn = context => context.addInitScript(token => {
+const signIn = (context, token = TOKEN) => context.addInitScript(token => {
   if (sessionStorage.getItem('seeded')) return;
   sessionStorage.setItem('seeded', '1');
   localStorage.setItem('flutter.auth_token', JSON.stringify(token));
   localStorage.setItem('flutter.home_onboarding_shown', 'true');
-}, TOKEN);
+}, token);
+
+// The headless shell draws in software: on a busy machine the first frame can take far longer than any later
+// step. It has a limit of its own, so that a slow start does not fail a test about something else.
+const START_TIMEOUT = 90_000;
+const startApp = async (page, path) => {
+  await page.goto(path);
+  await page.locator('#loading').waitFor({ state: 'detached', timeout: START_TIMEOUT });
+};
 
 // Full page load, then turn the accessibility tree on: the app has no readable text before that. Not needed after a
 // change of the #/ address only.
 const openApp = async (page, path) => {
-  await page.goto(path);
+  await startApp(page, path);
   await page.locator('flt-semantics-placeholder').dispatchEvent('click');
 };
 
@@ -98,4 +107,4 @@ const test = base.extend({
   },
 });
 
-module.exports = { APP, API, LAUNCH_ARGS, TOKEN, account, signIn, openApp, test, expect };
+module.exports = { APP, API, LAUNCH_ARGS, TOKEN, tokenUntil, account, signIn, startApp, openApp, test, expect };

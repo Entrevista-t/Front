@@ -95,6 +95,12 @@ void main() {
         AppColors.light.copyWith(shadow: const Color(0x00000000)), corner);
     final tight = await draw(
         AppColors.light.copyWith(shadow: const Color(0x00000000)), corner, 4);
+    // Black and without the outline, so that one pixel of offset is several grey levels. The shadow is 8 px lower
+    // than the card, so it is as strong 1 px above the card as 17 px below it.
+    final offset = await draw(
+        AppColors.light.copyWith(
+            glassHairline: const Color(0x00000000), shadow: const Color(0xFF000000)),
+        const [Offset(0, -51), Offset(0, 66)]);
     debugDisableShadows = true;
 
     for (final reds in [both, drop, line]) {
@@ -109,6 +115,8 @@ void main() {
     expect(AppColors.light.cardShadow(), AppColors.light.cardShadow());
     expect(drop[3], lessThan(page), reason: 'no gap below the card: $drop');
     expect(both[3], lessThan(line[3]), reason: 'shadow and outline below');
+    expect(offset[0], closeTo(offset[1], 2), reason: 'shadow 8 px down: $offset');
+    expect(offset[0], lessThan(page - 20));
   });
 
   for (final theme in {'light': AppTheme.light, 'dark': AppTheme.dark}.entries) {
@@ -147,6 +155,13 @@ void main() {
     const Size(700, 900): [true, false, false, false, false],
     const Size(360, 740): [true, true, false, false, false],
     const Size(844, 390): [false, false, true, true, false],
+    const Size(1440, 800): [false, false, true, false, true],
+    const Size(1440, 801): [false, false, false, false, true],
+    const Size(701, 800): [false, false, true, false, false],
+    const Size(700, 800): [true, false, false, false, false],
+    const Size(480, 500): [true, false, false, true, false],
+    const Size(479, 500): [true, false, false, false, false],
+    const Size(480, 501): [true, false, false, false, false],
   };
   for (final shape in shapes.entries) {
     testWidgets('breakpoints at ${shape.key}', (tester) async {

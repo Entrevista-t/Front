@@ -1,4 +1,4 @@
-const { APP, TOKEN, account, signIn, openApp, test, expect } = require('./fixtures');
+const { APP, TOKEN, tokenUntil, account, signIn, startApp, openApp, test, expect } = require('./fixtures');
 
 // What a signed-in visitor can do. The assertions are about requests, storage and address, not about looks.
 // Every selector and every click position is here, so that a change of the interface changes only this object.
@@ -44,8 +44,16 @@ const parts = request => Object.fromEntries(request.postDataBuffer().toString('l
   .map(([, name, filename, content]) => [name, { filename, content: Buffer.from(content, 'latin1') }]));
 
 test('a guest who asks for the home screen ends on the landing screen', async ({ page, apiCalls }) => {
-  await page.goto('/#/home');
+  await startApp(page, '/#/home');
   await onRoute(page, '/landing');
+  expect(apiCalls).toEqual([]);
+});
+
+test('an expired token ends on the landing screen without asking the API', async ({ context, page, apiCalls }) => {
+  await signIn(context, tokenUntil(1_600_000_000)); // 2020
+  await startApp(page, '/#/home');
+  await onRoute(page, '/landing');
+  expect(await storedToken(page)).toBeNull();
   expect(apiCalls).toEqual([]);
 });
 
@@ -175,6 +183,7 @@ for (const [route, call] of [
   ['/profile', 'GET /usuarios/me'],
   ['/profile', 'GET /entrevistas/me'],
   ['/results/7', 'GET /entrevistas/7/informe'],
+  ['/results/7', 'GET /entrevistas/7'],
   ['/interview/1', 'GET /preguntas/random'],
 ]) {
   test.describe(`401 on ${call}`, () => {
@@ -182,7 +191,7 @@ for (const [route, call] of [
 
     test('ends on the landing screen without a token', async ({ context, page, apiCalls }) => {
       await signIn(context);
-      await page.goto(`/#${route}`);
+      await startApp(page, `/#${route}`);
       await onRoute(page, '/landing');
       expect(await storedToken(page)).toBeNull();
       expect(apiCalls).toContain(call);

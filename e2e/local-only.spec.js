@@ -1,4 +1,4 @@
-const { APP, API, test, expect } = require('./fixtures');
+const { APP, API, startApp, test, expect } = require('./fixtures');
 
 test('the build under test uses the test API, not the production one', async ({ request }) => {
   const code = await (await request.get(`${APP}/main.dart.js`)).text();
@@ -16,8 +16,7 @@ test('the browser itself cannot reach another host', async ({ browser }) => {
 
 for (const path of ['/#/landing', '/#/login', '/#/faq', '/#/privacy']) {
   test(`only local addresses are asked: ${path}`, async ({ page }) => {
-    await page.goto(path); // the check itself is in fixtures.js, for every test
-    await page.locator('flutter-view').waitFor({ state: 'attached' });
+    await startApp(page, path); // the check itself is in fixtures.js, for every test
     await page.waitForTimeout(5000); // fonts are asked for after the first frames
   });
 }

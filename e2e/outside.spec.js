@@ -1,12 +1,11 @@
-const { account, signIn, test, expect } = require('./fixtures');
+const { account, signIn, startApp, test, expect } = require('./fixtures');
 
 // No screen asks another host: fonts and the drawing engine come from this site. fixtures.js answers every other
 // host with a failure and lists it in `outside`.
 const opensCleanly = async ({ page, outside }, path, { fallbackFonts = true } = {}) => {
   const asked = [];
   page.on('request', request => asked.push(request.url()));
-  await page.goto(path);
-  await page.locator('flutter-view').waitFor({ state: 'attached' });
+  await startApp(page, path);
   await page.waitForTimeout(5000); // fonts are asked for after the first frames
   expect([...outside]).toEqual([]);
   // A request there means that a font or a character the app needs is not bundled.

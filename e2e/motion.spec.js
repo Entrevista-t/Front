@@ -1,9 +1,8 @@
-const { test, expect } = require('./fixtures');
+const { startApp, test, expect } = require('./fixtures');
 
 // The FAQ page has nothing that moves but the background glows.
 const open = async page => {
-  await page.goto('/#/faq');
-  await page.locator('flutter-view').waitFor({ state: 'attached' });
+  await startApp(page, '/#/faq');
   await page.waitForTimeout(5000); // fonts arrive after the first frames
 };
 
@@ -14,7 +13,7 @@ const moves = async page => {
   return !first.equals(await page.screenshot());
 };
 
-test.setTimeout(120_000);
+test.setTimeout(180_000);
 
 test('the background follows the reduced-motion setting, also when it changes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
