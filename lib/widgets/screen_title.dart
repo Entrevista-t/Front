@@ -1,0 +1,25 @@
+import 'package:flutter/material.dart';
+
+/// The title of a screen. It takes the focus when the screen opens, so that a screen reader reads it first and Tab
+/// goes on from there. It shows no ring, because nothing can be done with it.
+class ScreenTitle extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+
+  /// Read out at once, for a message that something went wrong.
+  final bool alert;
+
+  const ScreenTitle(this.text, {super.key, this.style, this.alert = false});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        header: true,
+        liveRegion: alert,
+        child: Focus(
+          autofocus: true,
+          skipTraversal: true,
+          child: Text(text, textAlign: TextAlign.center, style: style ?? Theme.of(context).textTheme.headlineLarge),
+        ),
+      );
+}

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/web_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
@@ -80,7 +81,7 @@ class _AppPressableState extends State<AppPressable> {
         autofocus: widget.autofocus,
         mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
         onShowHoverHighlight: (on) => _set(WidgetState.hovered, on),
-        onShowFocusHighlight: (on) => _set(WidgetState.focused, on),
+        onShowFocusHighlight: (on) => _set(WidgetState.focused, on && lastInputWasKey),
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed?.call()),
           // Flutter web binds Enter to this one and Space to the one above.

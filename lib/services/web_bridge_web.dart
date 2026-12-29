@@ -26,3 +26,15 @@ void onReducedMotionChange(void Function() callback) =>
 /// Asks for confirmation before the tab is closed or reloaded.
 void setLeaveWarning(bool on) =>
     _onBeforeUnload = on ? ((_Event e) => e.preventDefault()).toJS : null;
+
+/// Whether the last input was a key. Focus shows its ring only then, as with CSS `:focus-visible`. Flutter cannot tell:
+/// on the web a click on a control reaches it as an action without a pointer.
+bool lastInputWasKey = true;
+
+@JS('addEventListener')
+external void _addEventListener(String type, JSFunction listener, bool capture);
+
+void watchInput() {
+  _addEventListener('pointerdown', ((JSAny _) { lastInputWasKey = false; }).toJS, true);
+  _addEventListener('keydown', ((JSAny _) { lastInputWasKey = true; }).toJS, true);
+}

@@ -5,6 +5,7 @@ import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../theme/breakpoints.dart';
 import 'app_icons.dart';
+import 'screen_title.dart';
 
 /// A whole page that says one thing: a round icon, a title, a line of text and what can be done.
 class MessageView extends StatelessWidget {
@@ -49,15 +50,10 @@ class MessageView extends StatelessWidget {
         SizedBox(height: side ? kS12 : 28),
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: size * 20),
-          child: Semantics(
-            container: true,
-            header: true,
-            liveRegion: alert,
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, letterSpacing: size * -.015),
-            ),
+          child: ScreenTitle(
+            title,
+            alert: alert,
+            style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, letterSpacing: size * -.015),
           ),
         ),
         const SizedBox(height: kS12),

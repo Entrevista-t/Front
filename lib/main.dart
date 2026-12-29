@@ -19,6 +19,7 @@ import 'theme/motion.dart';
 import 'theme/theme_notifier.dart';
 
 Future<void> main() async {
+  watchInput(); // before Flutter's own listeners, so that a Tab counts before it moves the focus
   WidgetsFlutterBinding.ensureInitialized();
   // The web engine builds the accessibility tree only when asked.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();

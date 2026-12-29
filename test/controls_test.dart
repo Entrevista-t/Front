@@ -1,4 +1,5 @@
 import 'package:app/theme/app_colors.dart';
+import 'package:app/services/web_bridge.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/theme/motion.dart';
 import 'package:app/widgets/app_button.dart';
@@ -187,6 +188,25 @@ void main() {
         style: PaintingStyle.stroke,
       ),
     );
+  });
+
+  testWidgets('the focus that a click brings shows no ring, the next one by keyboard does', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    addTearDown(() => lastInputWasKey = true);
+    await tester.pumpWidget(_app(AppButton('Desa', focusNode: node, onPressed: () {})));
+    final ring = find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing);
+    lastInputWasKey = false;
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    expect(node.hasFocus, isTrue);
+    expect(ring, findsNothing);
+    node.unfocus();
+    await tester.pumpAndSettle();
+    lastInputWasKey = true;
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    expect(ring, findsOneWidget);
   });
 
   // Flutter web binds Enter to it; the test platform does not.

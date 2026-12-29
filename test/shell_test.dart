@@ -9,6 +9,7 @@ import 'package:app/widgets/app_button.dart';
 import 'package:app/widgets/app_icons.dart';
 import 'package:app/widgets/app_shell.dart';
 import 'package:app/widgets/message_view.dart';
+import 'package:app/widgets/screen_title.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -336,6 +337,19 @@ void main() {
     expect(_address, '/home');
   });
 
+  testWidgets('a new screen has the focus on its title, and Tab goes on from there', (tester) async {
+    bool onTitle() => primaryFocus!.context!.findAncestorWidgetOfExactType<ScreenTitle>() != null;
+    await _open(tester);
+    expect(onTitle(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(primaryFocus!.context!.findAncestorWidgetOfExactType<AppButton>()?.label, 'Torna-ho a provar');
+    _router.go('/home');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(onTitle(), isTrue);
+  });
+
   testWidgets('a message page stacks its buttons on a phone and reads its title out', (tester) async {
     final semantics = tester.ensureSemantics();
     await _open(tester, size: const Size(390, 844));
@@ -344,7 +358,7 @@ void main() {
     expect(tester.getTopLeft(buttons.last).dy, greaterThan(tester.getBottomLeft(buttons.first).dy));
     expect(
       tester.getSemantics(find.text('No s’han pogut carregar els resultats')),
-      matchesSemantics(label: 'No s’han pogut carregar els resultats', isHeader: true, isLiveRegion: true),
+      matchesSemantics(label: 'No s’han pogut carregar els resultats', isHeader: true, isLiveRegion: true, isFocusable: true, isFocused: true, hasFocusAction: true),
     );
     expect(tester.widget<AppIcon>(find.byWidgetPredicate((w) => w is AppIcon && w.icon == AppIcons.warn)).color,
         AppColors.light.low);
