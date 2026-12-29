@@ -118,7 +118,8 @@ class _DotGridPainter extends CustomPainter {
 
     for (double x = 1; x < size.width; x += 40.0) {
       for (double y = 1; y < size.height; y += 40.0) {
-        canvas.drawCircle(Offset(x, y), 1.0, paint);
+        // The design's dot is full up to 1 and fades out at 1.5.
+        canvas.drawCircle(Offset(x, y), 1.25, paint);
       }
     }
   }

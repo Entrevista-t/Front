@@ -152,14 +152,24 @@ class RenderBalancedText extends RenderShiftedBox {
   @override
   double computeMaxIntrinsicHeight(double width) => super.computeMaxIntrinsicHeight(_balancedWidth(width));
 
+  bool get _fromStart => _textAlign == TextAlign.left || _textAlign == TextAlign.start;
+
+  /// Like any wrapped text, one that begins at the start keeps the whole width although its lines are shorter.
+  Size _sizeFor(Size text, BoxConstraints inner, BoxConstraints constraints) => constraints.constrain(
+      _fromStart && inner.maxWidth < constraints.maxWidth ? Size(constraints.maxWidth, text.height) : text);
+
   @override
-  Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(child!.getDryLayout(_childConstraints(constraints)));
+  Size computeDryLayout(BoxConstraints constraints) {
+    final inner = _childConstraints(constraints);
+    return _sizeFor(child!.getDryLayout(inner), inner, constraints);
+  }
 
   @override
   void performLayout() {
-    child!.layout(_childConstraints(constraints), parentUsesSize: true);
-    size = constraints.constrain(child!.size);
-    final dx = _textAlign == TextAlign.left || _textAlign == TextAlign.start ? 0.0 : (size.width - child!.size.width) / 2;
+    final inner = _childConstraints(constraints);
+    child!.layout(inner, parentUsesSize: true);
+    size = _sizeFor(child!.size, inner, constraints);
+    final dx = _fromStart ? 0.0 : (size.width - child!.size.width) / 2;
     (child!.parentData as BoxParentData).offset = Offset(dx, 0);
   }
 }

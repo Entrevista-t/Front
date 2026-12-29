@@ -12,6 +12,7 @@ import '../theme/breakpoints.dart';
 import 'app_button.dart';
 import 'app_icons.dart';
 import 'app_pressable.dart';
+import 'balanced_text.dart';
 import 'dot_grid_background.dart';
 
 /// The frame of every screen: background, header, the body that alone scrolls, footer and the corner buttons.
@@ -69,27 +70,30 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final footer = widget.footer ?? (inDemo ? const DemoFooter() : null);
     final phone = context.isPhone;
-    return Title(
-      title: '${widget.title} | Entrevista’t',
-      color: Theme.of(context).colorScheme.primary,
-      child: Scaffold(
-        body: DotGridBackground(
-          child: SafeArea(
-            child: Stack(
-              children: [
-                Column(
-                  children: [
-                    if (!widget.landing) _buildHeader(context),
-                    Expanded(child: _buildBody(context)),
-                    if (footer != null) _buildFooter(context, footer),
-                  ],
+    return Scaffold(
+      body: DotGridBackground(
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  if (!widget.landing) _buildHeader(context),
+                  Expanded(child: _buildBody(context)),
+                  if (footer != null) _buildFooter(context, footer),
+                ],
+              ),
+              if (widget.landing && phone)
+                Positioned(top: kS8, right: kS12, child: _buildCorner(context))
+              else if (!phone)
+                Positioned(right: kS16, bottom: context.isSide ? 0 : kS6, child: _buildCorner(context)),
+              // A screen that is on its way out still rebuilds, and must not take the name of the tab back.
+              if (ModalRoute.of(context)?.isCurrent ?? true)
+                Title(
+                  title: '${widget.title} | Entrevista’t',
+                  color: Theme.of(context).colorScheme.primary,
+                  child: const SizedBox.shrink(),
                 ),
-                if (widget.landing && phone)
-                  Positioned(top: kS8, right: kS12, child: _buildCorner(context))
-                else if (!phone)
-                  Positioned(right: kS16, bottom: context.isSide ? 0 : kS6, child: _buildCorner(context)),
-              ],
-            ),
+            ],
           ),
         ),
       ),
@@ -280,11 +284,11 @@ class DemoFooter extends StatelessWidget {
       children: [
         Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: c.mark)),
         gap,
-        const Flexible(
-          child: Text(
+        Flexible(
+          child: BalancedText(
             'Mode demo: dades de mostra, no es crida cap servei extern.',
             textAlign: TextAlign.start,
-            style: TextStyle(height: 1.3),
+            style: appText(size, 500, height: 1.3, color: c.textSecondary),
           ),
         ),
         gap,
