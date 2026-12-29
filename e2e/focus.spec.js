@@ -39,3 +39,14 @@ test('a click leaves no focus ring, the keyboard shows it', async ({ context, pa
   }).toPass();
   await expect.poll(() => ringOf(retry)).not.toBe(retryPlain);
 });
+
+test('the account menu: entries are buttons, Tab closes it', async ({ context, page }) => {
+  await signIn(context);
+  await startApp(page, '/#/results/7');
+  const entry = page.getByRole('button', { name: 'Edita el perfil' });
+  await page.getByRole('button', { name: 'El teu compte' }).click();
+  await expect(entry).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Tab');
+  await expect(entry).toBeHidden();
+});

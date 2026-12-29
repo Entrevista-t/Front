@@ -179,7 +179,7 @@ class AppIconButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: tinted
+            color: tinted && !hover
                 ? c.tint
                 : raised
                     // Opaque, so that the page does not show through under the mouse.
@@ -194,7 +194,7 @@ class AppIconButton extends StatelessWidget {
           ),
           child: _tinted(
             context,
-            tinted
+            tinted && !hover
                 ? c.accent
                 : hover
                     ? c.textPrimary

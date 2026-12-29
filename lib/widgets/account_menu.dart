@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../services/api_service.dart';
@@ -62,18 +63,36 @@ class _AccountMenuState extends State<AccountMenu> with SingleTickerProviderStat
           ),
           onOpen: () => _fade.forward(from: MediaQuery.disableAnimationsOf(this.context) ? 1 : 0),
           onClose: () => _fade.value = 0,
-          menuChildren: [Opacity(opacity: shown, alwaysIncludeSemantics: true, child: _buildEntries(context))],
-          child: AppIconButton(
+          menuChildren: [Opacity(opacity: shown, alwaysIncludeSemantics: true, child: _tabLeaves(_buildEntries(context)))],
+          child: _tabLeaves(AppIconButton(
             AppIcons.user,
             label: 'El teu compte',
             tinted: true,
             focusNode: _button,
             onPressed: () => _menu.isOpen ? _menu.close() : _menu.open(),
-          ),
+          )),
         );
       },
     );
   }
+
+  /// Tab closes the open menu and goes on from the button. Without this it reaches the page behind the menu, which
+  /// stays open and no longer hears Escape.
+  Widget _tabLeaves(Widget child) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onKeyEvent: (_, event) {
+          if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.tab || !_menu.isOpen) {
+            return KeyEventResult.ignored;
+          }
+          _menu.close();
+          _button.requestFocus();
+          HardwareKeyboard.instance.isShiftPressed ? _button.previousFocus() : _button.nextFocus();
+          return KeyEventResult.handled;
+        },
+        child: child,
+      );
 
   Widget _buildEntries(BuildContext context) {
     final demo = widget.demo ?? inDemo;
@@ -99,12 +118,18 @@ class _AccountMenuState extends State<AccountMenu> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildEntry(AppIcons icon, String label, VoidCallback onPressed) => MenuItemButton(
-        // Taking the focus under the mouse would draw the focus line.
-        requestFocusOnHover: false,
-        leadingIcon: AppIcon(icon, color: context.colors.textSecondary),
-        onPressed: onPressed,
-        child: Text(label),
+  Widget _buildEntry(AppIcons icon, String label, VoidCallback onPressed) => MergeSemantics(
+        // Flutter gives a menu entry no role on the web.
+        child: Semantics(
+          button: true,
+          child: MenuItemButton(
+            // Taking the focus under the mouse would draw the focus line.
+            requestFocusOnHover: false,
+            leadingIcon: AppIcon(icon, color: context.colors.textSecondary),
+            onPressed: onPressed,
+            child: Text(label),
+          ),
+        ),
       );
 
   /// From the profile the address says which tab to return to.

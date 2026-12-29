@@ -181,7 +181,7 @@ class _AppShellState extends State<AppShell> {
         child: Center(
           heightFactor: 1,
           child: DefaultTextStyle.merge(
-            style: appText(phone ? (widget.landing ? 13.5 : 13) : 14, 500, color: context.colors.textSecondary),
+            style: appText(context.isTiny ? 12.5 : (phone ? (widget.landing ? 13.5 : 13) : 14), 500, color: context.colors.textSecondary),
             child: footer,
           ),
         ),
@@ -273,7 +273,7 @@ class DemoFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final size = context.isPhone ? 13.0 : 14.0;
+    final size = context.isTiny ? 12.5 : (context.isPhone ? 13.0 : 14.0);
     final gap = SizedBox(width: context.isPhone ? 10 : 14);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,

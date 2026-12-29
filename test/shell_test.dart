@@ -7,6 +7,7 @@ import 'package:app/theme/motion.dart';
 import 'package:app/widgets/account_menu.dart';
 import 'package:app/widgets/app_button.dart';
 import 'package:app/widgets/app_icons.dart';
+import 'package:app/widgets/app_pressable.dart';
 import 'package:app/widgets/app_shell.dart';
 import 'package:app/widgets/message_view.dart';
 import 'package:app/widgets/screen_title.dart';
@@ -161,6 +162,32 @@ void main() {
       await _settle(tester);
       expect(_entry('Perfil'), findsOneWidget);
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.linux}));
+  }
+
+  for (final (name, entries, shift, next) in [
+    ('Tab on the button', 0, false, 'Torna-ho a provar'),
+    ('Tab on an entry', 1, false, 'Torna-ho a provar'),
+    ('Shift+Tab on an entry', 2, true, 'Entrevista’t, inici'),
+  ]) {
+    testWidgets('$name closes the menu and goes on from the button', (tester) async {
+      await _open(tester);
+      Focus.of(tester.element(find.descendant(of: _named('El teu compte'), matching: find.byType(AppIcon))))
+          .requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester);
+      for (var i = 0; i < entries; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await _settle(tester);
+      }
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await _settle(tester);
+      expect(_entry('Perfil'), findsNothing);
+      expect(primaryFocus!.context!.findAncestorWidgetOfExactType<AppPressable>()!.label ??
+          primaryFocus!.context!.findAncestorWidgetOfExactType<AppButton>()!.label, next);
+    });
   }
 
   testWidgets('only the body scrolls', (tester) async {
