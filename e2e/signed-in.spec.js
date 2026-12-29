@@ -109,6 +109,7 @@ test.describe('signed in', () => {
   test('interview: record, stop, one upload, then the sent screen', async ({ page, apiCalls }) => {
     test.slow();
     await openApp(page, '/#/interview/1?name=Programaci%C3%B3');
+    await expect(page.getByRole('dialog', { name: 'Et donem la benvinguda' })).toBeVisible();
     await ui.skipInterviewHelp(page).click();
     await expect(ui.skipInterviewHelp(page)).toHaveCount(0);
     await page.mouse.click(...ui.record);

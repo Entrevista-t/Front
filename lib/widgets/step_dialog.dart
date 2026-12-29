@@ -188,6 +188,7 @@ class _StepDialogState extends State<StepDialog> {
               onPressed: () => _go(_step - 1),
             ),
           Wrap(
+            alignment: WrapAlignment.end,
             spacing: kS4,
             runSpacing: kS4,
             children: [

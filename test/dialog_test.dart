@@ -104,6 +104,8 @@ void main() {
       await _key(tester, LogicalKeyboardKey.tab);
       expect(_focused(), next);
     }
+    // The test platform stays inside by itself; the web does only with this.
+    expect(ModalRoute.of(tester.element(find.text('Cos')))!.traversalEdgeBehavior, TraversalEdgeBehavior.closedLoop);
   });
 
   testWidgets('the backdrop closes only where allowed', (tester) async {
@@ -166,6 +168,7 @@ void main() {
     await tester.pumpWidget(_app(_dialog));
     await _open(tester);
     expect(find.semantics.byLabel('Títol'), findsOne);
+    expect(tester.getSemantics(find.byType(AppDialog)), containsSemantics(label: 'Títol', scopesRoute: true, namesRoute: true));
     expect(find.semantics.byLabel('Obre'), findsNothing);
     semantics.dispose();
   });
@@ -214,6 +217,7 @@ void main() {
     await tester.pumpWidget(_app((context) => StepDialog(steps: _steps, onDone: () => done++).show(context)));
     await _open(tester);
     expect(find.semantics.byLabel('Pas 1 de 3'), findsOne);
+    expect(find.semantics.byLabel('Pas 1 de 3').evaluate().single, containsSemantics(isLiveRegion: true));
     expect(find.text('Anterior'), findsNothing);
     expect(find.text('Omet'), findsOneWidget);
     expect(_focused(), 'Següent');
@@ -222,8 +226,14 @@ void main() {
     expect(find.semantics.byLabel('Pas 2 de 3'), findsOne);
     expect(find.text('Segon'), findsOneWidget);
     expect(_focused(), 'Següent');
-    await tester.tap(find.text('Anterior'));
-    await tester.pumpAndSettle();
+    // By keyboard, so that "Anterior" has the focus when it goes away.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    for (var i = 0; i < 3 && _focused() != 'Anterior'; i++) {
+      await _key(tester, LogicalKeyboardKey.tab);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    expect(_focused(), 'Anterior');
+    await _key(tester, LogicalKeyboardKey.enter);
     expect(find.text('Primer'), findsOneWidget);
     expect(_focused(), 'Següent');
 
@@ -244,6 +254,23 @@ void main() {
     expect(find.byType(StepDialog), findsNothing);
     expect(done, 1);
     semantics.dispose();
+  });
+
+  testWidgets('a card that scrolls: the next one starts at its top', (tester) async {
+    _size(tester, const Size(844, 390));
+    final tall = [
+      for (final title in ['Primer', 'Segon']) StepCard(title: title, body: const SizedBox(height: 600)),
+    ];
+    await tester.pumpWidget(_app((context) => StepDialog(steps: tall).show(context)));
+    await tester.tap(find.byType(AppButton));
+    await tester.pumpAndSettle();
+    final top = tester.getTopLeft(find.text('Primer'));
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Primer')).dy, lessThan(top.dy - 200));
+    await tester.tap(find.text('Següent'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Segon')).dy, top.dy);
   });
 
   testWidgets('a step change fades the text over 260 ms, at once with reduced motion', (tester) async {
@@ -315,6 +342,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(_opacity(tester, find.text('Avís 1')), 1);
     expect(tester.getSemantics(find.text('Avís 1')), containsSemantics(label: 'Avís 1', isLiveRegion: true));
+    // A click on it goes to what lies under it.
+    final hit = tester.hitTestOnBinding(tester.getCenter(find.text('Avís 1')));
+    expect(hit.path.map((entry) => entry.target), isNot(contains(tester.renderObject(find.text('Avís 1')))));
 
     await tester.pump(const Duration(seconds: 2));
     await tester.tap(find.byType(AppButton));

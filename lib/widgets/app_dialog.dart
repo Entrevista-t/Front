@@ -67,6 +67,8 @@ class AppDialog extends StatelessWidget {
     final c = context.colors;
     final screen = MediaQuery.sizeOf(context);
     return Semantics(
+      // Both: the web takes the name of a dialog only from a node that has the two.
+      scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
       label: label,
@@ -85,7 +87,8 @@ class AppDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Flexible(child: SingleChildScrollView(child: child)),
+            // The next card starts at its top, wherever the last one was scrolled to.
+            Flexible(child: SingleChildScrollView(key: ValueKey(label), child: child)),
             if (footer != null) footer!,
           ],
         ),
@@ -118,11 +121,10 @@ class _ConfirmDialog extends StatelessWidget {
     final keepButton = AppButton(
       keep,
       kind: AppButtonKind.text,
-      compact: true,
       autofocus: true,
       onPressed: () => Navigator.of(context).pop(false),
     );
-    final confirmButton = AppButton(confirm, compact: true, danger: true, onPressed: () => Navigator.of(context).pop(true));
+    final confirmButton = AppButton(confirm, danger: true, onPressed: () => Navigator.of(context).pop(true));
     return AppDialog(
       label: title,
       child: Column(
