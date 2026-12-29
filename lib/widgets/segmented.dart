@@ -60,6 +60,7 @@ class Segmented<T> extends StatelessWidget {
       onPressed: () => onChanged(value),
       // Announced as a radio button; `toggled` would be a switch.
       selected: on,
+      pressedScale: 1,
       builder: (context, states) => AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
         curve: Curves.ease,
@@ -67,7 +68,11 @@ class Segmented<T> extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: BoxDecoration(
           color: c.bgElevated.withValues(alpha: on ? 1 : 0),
-          border: Border.all(color: c.borderStrong.withValues(alpha: on ? 1 : 0)),
+          // Outside, as the design's shadow line: it takes no room.
+          border: Border.all(
+            color: c.borderStrong.withValues(alpha: on ? 1 : 0),
+            strokeAlign: BorderSide.strokeAlignOutside,
+          ),
           borderRadius: BorderRadius.circular(kRadiusPill),
         ),
         child: Center(

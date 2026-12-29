@@ -61,9 +61,14 @@ class AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-        child: CustomPaint(
-          size: Size.square(size),
-          painter: _IconPainter(icon, stroke, color ?? IconTheme.of(context).color!),
+        // Keeps its size in a parent that stretches it.
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: CustomPaint(
+            size: Size.square(size),
+            painter: _IconPainter(icon, stroke, color ?? IconTheme.of(context).color!),
+          ),
         ),
       );
 }

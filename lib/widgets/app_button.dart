@@ -12,6 +12,8 @@ const _hover = Duration(milliseconds: 200);
 
 Duration _fade(BuildContext context) => MediaQuery.disableAnimationsOf(context) ? Duration.zero : _hover;
 
+Widget _unstretched(Widget child) => Center(widthFactor: 1, heightFactor: 1, child: child);
+
 /// Text and icon that change colour with the fill.
 Widget _tinted(BuildContext context, Color color, Widget Function(Color color) child) => TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: color),
@@ -36,6 +38,12 @@ class AppButton extends StatelessWidget {
 
   /// Destructive: a red fill on a primary button, a red label on the others.
   final bool danger;
+
+  /// A text button in the quiet colour instead of the accent.
+  final bool muted;
+
+  /// Padding at the sides, where the usual one leaves too little room.
+  final double? inset;
   final FocusNode? focusNode;
   final bool autofocus;
 
@@ -47,6 +55,8 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.compact = false,
     this.danger = false,
+    this.muted = false,
+    this.inset,
     this.focusNode,
     this.autofocus = false,
   });
@@ -76,14 +86,16 @@ class AppButton extends StatelessWidget {
                   ? c.low
                   : hover
                       ? c.textPrimary
-                      : c.accent,
+                      : muted
+                          ? c.textSecondary
+                          : c.accent,
             ),
         };
         return AnimatedContainer(
           duration: _fade(context),
           curve: Curves.ease,
           constraints: BoxConstraints(minHeight: compact ? kButtonHeightCompact : kButtonHeight),
-          padding: EdgeInsets.symmetric(horizontal: kind == AppButtonKind.text ? 14 : kS24, vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: inset ?? (kind == AppButtonKind.text ? 14 : kS24), vertical: 10),
           decoration: BoxDecoration(
             color: fill,
             border: Border.all(color: border),
@@ -142,7 +154,8 @@ class AppIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return AppPressable(
+    // Keeps its size in a parent that stretches it; so do the link and the spinner below.
+    return _unstretched(AppPressable(
       onPressed: onPressed,
       label: label,
       toggled: toggled,
@@ -172,7 +185,7 @@ class AppIconButton extends StatelessWidget {
           ),
         );
       },
-    );
+    ));
   }
 }
 
@@ -190,7 +203,7 @@ class AppLink extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.colors.accent;
     final size = DefaultTextStyle.of(context).style.fontSize ?? 16;
-    return AppPressable(
+    return _unstretched(AppPressable(
       onPressed: onPressed,
       focusNode: focusNode,
       link: true,
@@ -210,7 +223,7 @@ class AppLink extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -243,10 +256,10 @@ class _AppSpinnerState extends State<AppSpinner> with SingleTickerProviderStateM
   }
 
   @override
-  Widget build(BuildContext context) => RotationTransition(
+  Widget build(BuildContext context) => _unstretched(RotationTransition(
         turns: _turn,
         child: CustomPaint(size: const Size.square(32), painter: _ArcPainter(context.colors.track, context.colors.mark)),
-      );
+      ));
 }
 
 class _ArcPainter extends CustomPainter {

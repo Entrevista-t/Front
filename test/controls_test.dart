@@ -138,6 +138,77 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('icon, spinner, icon button and link keep their size in a parent that stretches them', (tester) async {
+    var presses = 0;
+    await tester.pumpWidget(_app(SizedBox(
+      width: 320,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const AppIcon(AppIcons.close),
+          const AppSpinner(),
+          AppIconButton(AppIcons.close, label: 'Tanca', onPressed: () => presses++),
+          AppLink('Preguntes', onPressed: () => presses++),
+        ],
+      ),
+    )));
+    Finder paint(Type owner) => find.descendant(of: find.byType(owner), matching: find.byType(CustomPaint)).last;
+    expect(tester.getSize(paint(AppSpinner)), const Size.square(32));
+    expect(tester.getSize(find.descendant(of: find.byType(AppIcon).first, matching: find.byType(CustomPaint))),
+        const Size.square(20));
+    final controls = find.byType(AppPressable);
+    expect(tester.getSize(controls.first), const Size.square(44));
+    expect(tester.getSize(controls.last).width, lessThan(160));
+    for (final owner in [AppIconButton, AppLink]) {
+      await tester.tapAt(tester.getTopLeft(find.byType(owner)) + const Offset(10, 22));
+    }
+    expect(presses, 0);
+    await tester.tap(controls.first);
+    await tester.tap(controls.last);
+    expect(presses, 2);
+  });
+
+  testWidgets('a control reached by keyboard has the ring 3 px outside, and not after a tap', (tester) async {
+    await tester.pumpWidget(_app(AppButton('Desa', onPressed: () {})));
+    final ring = find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing);
+    await tester.tap(find.byType(AppButton));
+    await tester.pumpAndSettle();
+    expect(ring, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(ring, findsOneWidget);
+    // 2 px wide, so the middle of the line is 4 px outside.
+    final painter = tester.widget<CustomPaint>(ring).foregroundPainter!;
+    expect(
+      (Canvas canvas) => painter.paint(canvas, const Size(100, 48)),
+      paints..rrect(
+        rrect: const BorderRadius.all(Radius.circular(100)).toRRect(const Rect.fromLTWH(0, 0, 100, 48)).inflate(4),
+        strokeWidth: 2,
+        style: PaintingStyle.stroke,
+      ),
+    );
+  });
+
+  // Flutter web binds Enter to it; the test platform does not.
+  testWidgets('ButtonActivateIntent presses once', (tester) async {
+    var presses = 0;
+    await tester.pumpWidget(_app(AppButton('Desa', onPressed: () => presses++)));
+    Actions.invoke(tester.element(find.text('Desa')), const ButtonActivateIntent());
+    expect(presses, 1);
+  });
+
+  testWidgets('an error is announced, and a disabled field takes no text', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_app(const AppField(label: 'Nom', error: 'Escriu el nom.')));
+    expect(tester.getSemantics(find.text('Escriu el nom.')), containsSemantics(isLiveRegion: true));
+    await tester.pumpWidget(_app(const AppField(label: 'Nom', enabled: false)));
+    await tester.tap(find.byType(TextField), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(_ring, findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    semantics.dispose();
+  });
+
   for (final (name, theme, c) in [
     ('light', AppTheme.light(), AppColors.light),
     ('dark', AppTheme.dark(), AppColors.dark),

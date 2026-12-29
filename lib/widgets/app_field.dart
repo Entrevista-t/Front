@@ -173,7 +173,7 @@ class _AppFieldState extends State<AppField> {
           focusedBorder: InputBorder.none,
           disabledBorder: InputBorder.none,
           // 24 of text and twice 12 make the 48 px box clickable everywhere
-          contentPadding: EdgeInsets.fromLTRB(14, kS12, widget.suffix == null ? 14 : 52, kS12),
+          contentPadding: EdgeInsets.fromLTRB(15, kS12, widget.suffix == null ? 15 : 52, kS12),
         ),
       ),
     );
@@ -186,7 +186,10 @@ class _AppFieldState extends State<AppField> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppIcon(AppIcons.warn, size: 18, color: c.low),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: AppIcon(AppIcons.warn, size: 18, color: c.low),
+          ),
           const SizedBox(width: kS6),
           Expanded(child: Text(error, style: appText(14, 500, color: c.low))),
         ],

@@ -6,8 +6,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../theme/breakpoints.dart';
+import 'app_button.dart';
 import 'app_dialog.dart';
-import 'app_pressable.dart';
 
 /// One card of a [StepDialog].
 class StepCard {
@@ -180,22 +180,31 @@ class _StepDialogState extends State<StepDialog> {
         spacing: kS4,
         runSpacing: kS4,
         children: [
-          if (_step > 0) _StepButton('Anterior', inset: inset, onPressed: () => _go(_step - 1)),
+          if (_step > 0) AppButton(
+              'Anterior',
+              kind: AppButtonKind.text,
+              compact: true,
+              inset: inset,
+              onPressed: () => _go(_step - 1),
+            ),
           Wrap(
             spacing: kS4,
             runSpacing: kS4,
             children: [
-              _StepButton(
+              AppButton(
                 last ? 'Tanca' : widget.labels.skip,
+                kind: AppButtonKind.text,
+                compact: true,
                 inset: inset,
                 muted: true,
                 onPressed: () => Navigator.of(context).pop(),
               ),
-              _StepButton(
+              AppButton(
                 last ? widget.labels.done : 'Següent',
                 key: const ValueKey('primary'),
+                compact: true,
                 inset: inset,
-                primary: true,
+                autofocus: true,
                 focusNode: _primary,
                 onPressed: last ? _finish : () => _go(_step + 1),
               ),
@@ -217,71 +226,5 @@ class _StepDialogState extends State<StepDialog> {
   void _finish() {
     Navigator.of(context).pop();
     widget.onDone?.call();
-  }
-}
-
-/// The buttons under a card. `AppButton` has neither the muted text nor the narrower padding of phones.
-class _StepButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onPressed;
-  final bool primary;
-  final bool muted;
-
-  /// Padding at the sides; null is the usual one.
-  final double? inset;
-  final FocusNode? focusNode;
-
-  const _StepButton(
-    this.label, {
-    super.key,
-    required this.onPressed,
-    required this.inset,
-    this.primary = false,
-    this.muted = false,
-    this.focusNode,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return AppPressable(
-      onPressed: onPressed,
-      focusNode: focusNode,
-      autofocus: primary,
-      builder: (context, states) {
-        final hover = states.contains(WidgetState.hovered);
-        return AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
-          curve: Curves.ease,
-          constraints: const BoxConstraints(minHeight: kButtonHeightCompact),
-          padding: EdgeInsets.symmetric(horizontal: inset ?? (primary ? kS24 : 14), vertical: 10),
-          decoration: BoxDecoration(
-            color: primary
-                ? (hover ? c.ctaHover : c.cta)
-                : c.textPrimary.withValues(alpha: hover ? .07 : 0),
-            borderRadius: BorderRadius.circular(kRadiusPill),
-          ),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(
-              label,
-              style: appText(
-                15,
-                600,
-                height: 1.2,
-                color: primary
-                    ? c.onCta
-                    : hover
-                        ? c.textPrimary
-                        : muted
-                            ? c.textSecondary
-                            : c.accent,
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 }
