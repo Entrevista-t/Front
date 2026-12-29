@@ -1,5 +1,5 @@
 // Crossing between the demo and the real app loads the page again, so nothing of one goes on in the other.
-const { APP, account, signIn, startApp, openApp, test, expect } = require('./fixtures');
+const { APP, TOKEN, account, signIn, startApp, openApp, test, expect } = require('./fixtures');
 
 test.use({ viewport: { width: 1366, height: 768 }, api: account() });
 
@@ -138,3 +138,39 @@ test('4d a demo address with a second # is loaded once', async ({ page }) => {
   expect(loads).toBeLessThanOrEqual(2);
   await expect(page).toHaveURL(`${APP}/#/demo/home`);
 });
+
+for (const back of [false, true]) {
+  test(`5 leaving a recording for the demo asks once, ${back ? 'browser back' : 'address changed'}`, async ({ context, page, apiCalls }) => {
+    test.slow();
+    await signInAsRosa(context);
+    const dialogs = [];
+    page.on('dialog', dialog => { dialogs.push(dialog.type()); dialog.accept(); });
+    const address = '/interview/1?name=Programaci%C3%B3';
+    if (back) {
+      await startApp(page, '/#/demo/home');
+      await crosses(page, typed(page, address), address);
+    } else {
+      await startApp(page, `/#${address}`);
+    }
+    const button = name => page.getByRole('button', { name });
+    await button('Omet').click();
+    await expect(button('Omet')).toHaveCount(0);
+    await button('Comença a gravar').click();
+    await expect(button('Atura i envia')).toBeVisible();
+
+    await mark(page);
+    const leave = () => back ? page.goBack({ waitUntil: 'commit' }) : typed(page, '/demo/home')();
+    await leave();
+    await expect(button('Queda’t aquí')).toHaveCount(1);
+    await button('Queda’t aquí').click();
+    await expect(page).toHaveURL(`${APP}/#${address}`);
+    await expect(button('Atura i envia')).toBeVisible();
+    expect(await page.evaluate(() => window.oldPage === true)).toBe(true);
+
+    await leave();
+    await crosses(page, () => button('Descarta-la i surt').click(), '/demo/home');
+    expect(dialogs).toEqual([]); // the browser's own question does not come on top
+    expect(apiCalls).not.toContain('POST /analyze');
+    expect(await page.evaluate(() => localStorage.getItem('flutter.auth_token'))).toBe(JSON.stringify(TOKEN));
+  });
+}

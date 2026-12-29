@@ -102,6 +102,12 @@ class _DemoExitNoticeState extends State<_DemoExitNotice> {
   Widget build(BuildContext context) => widget.child;
 }
 
+Future<bool>? _question;
+
+/// Asks once, also when the back button is pressed again while the question is open.
+Future<bool> _mayLeaveInterview() => _question ??=
+    (InterviewScreen.confirmExit?.call() ?? Future.value(true)).whenComplete(() => _question = null);
+
 /// The screens that exist twice, for accounts and for the demo.
 List<GoRoute> _appRoutes(String prefix) => [
   GoRoute(path: '$prefix/faq', pageBuilder: (context, state) => _fadePage(context, state, const FaqScreen())),
@@ -112,6 +118,7 @@ List<GoRoute> _appRoutes(String prefix) => [
   ),
   GoRoute(
     path: '$prefix/interview/:categoryId',
+    onExit: (_, __) => _mayLeaveInterview(),
     pageBuilder: (context, state) => _fadePage(context, state, InterviewScreen(
       categoryId: state.pathParameters['categoryId']!,
       categoryName: state.uri.queryParameters['name'],
@@ -135,7 +142,9 @@ bool _isDemo(String path) => path == '/demo' || path.startsWith('/demo/');
 bool _reloading = false;
 
 /// The demo and the real app never share a page: whatever still runs, waits or is cached ends with the document.
-Future<String?> _cross(String address) {
+Future<String?> _cross(String address) async {
+  // The current address as an answer: the page stays, and the browser's address bar goes back to it.
+  if (!await _mayLeaveInterview()) return _router.routerDelegate.currentConfiguration.uri.toString();
   _reloading = true;
   reloadAt(address);
   return Completer<String?>().future; // never: the old page stays as it is until the new one replaces it

@@ -158,7 +158,10 @@ test.describe('signed in', () => {
     });
     const sent = page.waitForRequest(r => r.url().endsWith('/analyze') && r.method() === 'POST');
     await ui.button(page, ui.stop).click();
-    const form = parts(await sent);
+    const upload = await sent;
+    const form = parts(upload);
+    expect(Object.keys(form).sort()).toEqual(['id_pregunta', 'language', 'question', 'video']);
+    expect((await upload.allHeaders()).authorization).toBe(`Bearer ${TOKEN}`);
     await expect(page.getByRole('heading', { name: 'S’està enviant la resposta' })).toBeVisible();
     await expect(exit).toHaveCount(0);
     await expect.poll(() => !!releaseUpload).toBe(true);

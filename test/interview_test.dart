@@ -3,6 +3,7 @@ import 'package:app/services/api_service.dart';
 import 'package:app/theme/app_theme.dart';
 import 'package:app/widgets/app_pressable.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -64,6 +65,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _open(tester, const Size(1440, 900));
     expect(find.text('Omet'), findsNothing);
+  });
+
+  testWidgets('a camera that fails shows no exception, and the retry keeps the question', (tester) async {
+    var questions = 0;
+    ApiService.httpClient = MockClient((request) async {
+      if (request.url.path != '/preguntas/random') return http.Response('[]', 200);
+      questions++;
+      return http.Response('{"id": 1, "text_pregunta": "Una pregunta", "id_categoria": 1}', 200);
+    });
+    // The camera plugin of a widget test is a channel nobody answers; this one answers with an error.
+    const camera = MethodChannel('plugins.flutter.io/camera');
+    const permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
+    for (final channel in [camera, permissions]) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel, (call) async => throw PlatformException(code: 'broken'));
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    }
+    await _open(tester, const Size(1440, 900));
+    expect(find.text('No s’ha pogut començar la gravació'), findsOneWidget);
+    expect(find.textContaining('Exception'), findsNothing);
+    await tester.tap(find.text('Torna-ho a provar'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    expect(find.text('No s’ha pogut començar la gravació'), findsOneWidget);
+    expect(questions, 1);
   });
 
   for (final still in [false, true]) {

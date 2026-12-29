@@ -11,12 +11,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
 import '../services/nav.dart';
+import '../services/web_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../theme/breakpoints.dart';
 import '../theme/motion.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_dialog.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_shell.dart';
@@ -26,6 +28,22 @@ import '../widgets/onboarding_dialog.dart';
 import '../widgets/screen_title.dart';
 
 part 'interview_view.dart';
+
+/// Why the recorder cannot go on; each has its own message page.
+enum _Failure { permis, sensecam, errgrav, errenv }
+
+/// The camera plugin's codes. The DOM names are what `enumerateDevices` lets through on the web.
+_Failure _cameraFailure(Object error) => switch (error is CameraException ? error.code : null) {
+      'cameraNotFound' || 'cameraNotReadable' || 'NotFoundError' || 'NotReadableError' => _Failure.sensecam,
+      'CameraAccessDenied' ||
+      'cameraSecurity' ||
+      'cameraNotSupported' ||
+      'cameraType' ||
+      'NotAllowedError' ||
+      'SecurityError' =>
+        _Failure.permis,
+      _ => _Failure.errgrav,
+    };
 
 class InterviewScreen extends StatefulWidget {
   final String categoryId;
@@ -40,6 +58,9 @@ class InterviewScreen extends StatefulWidget {
   /// The demo stores nothing, so it remembers its tutorial for as long as the page lives.
   @visibleForTesting
   static bool demoTutorialSeen = false;
+
+  /// Set while a recording would be lost by leaving. Whatever wants to leave the screen asks it first.
+  static Future<bool> Function()? confirmExit;
 
   @override
   State<InterviewScreen> createState() => _InterviewScreenState();
@@ -64,9 +85,18 @@ class _InterviewScreenState extends State<InterviewScreen> {
   bool _switching = false;
   bool _starting = false;
   bool _uploading = false;
-  bool _permissionsGranted = false;
   bool _questionFailed = false;
-  String? _error;
+  _Failure? _failure;
+
+  /// The recording, kept until the API has taken it.
+  ({List<int> bytes, String name})? _answer;
+
+  /// The discard question while it is on the screen.
+  Future<bool>? _discardQuestion;
+
+  /// The recording is sent or discarded: nothing guards it any more, whatever still ticks or arrives.
+  bool _done = false;
+
   Duration _elapsed = Duration.zero;
   Timer? _timer;
   final _stopFocus = FocusNode();
@@ -83,11 +113,58 @@ class _InterviewScreenState extends State<InterviewScreen> {
   }
 
   @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _guardLeaving();
+  }
+
+  void _guardLeaving() {
+    // The demo records nothing that could be lost.
+    final atStake = !_demo && !_done && (_recording || _uploading || _answer != null);
+    InterviewScreen.confirmExit = atStake ? _confirmExit : null;
+    setLeaveWarning(atStake);
+  }
+
+  void _dropGuard() {
+    _done = true;
+    _timer?.cancel();
+    InterviewScreen.confirmExit = null;
+    setLeaveWarning(false);
+  }
+
+  Future<bool> _confirmExit() async {
+    // A refused token has signed the visitor out: there is no page left to stay on.
+    if (!await ApiService.isLoggedIn() || !mounted) return true;
+    final question = _discardQuestion = confirmDialog(
+      context,
+      title: 'Vols sortir sense enviar-la?',
+      body: 'La gravació només es conserva en aquesta pàgina. Si surts, es perdrà i hauràs de tornar a respondre.',
+      keep: 'Queda’t aquí',
+      confirm: 'Descarta-la i surt',
+    );
+    final leave = await question;
+    _discardQuestion = null;
+    if (leave) _dropGuard();
+    return leave;
+  }
+
+  /// Closes an open discard question as "stay", so that its answer cannot decide a navigation of the screen itself.
+  Future<void> _closeQuestion() async {
+    final question = _discardQuestion;
+    if (question == null || !mounted) return;
+    Navigator.of(context, rootNavigator: true).pop(false);
+    await question;
+    // Lets the router take the answer before it is asked about the next address.
+    await Future<void>.delayed(Duration.zero);
+  }
+
+  @override
   void dispose() {
+    _dropGuard();
     _timer?.cancel();
     _demoSending?.cancel();
     _stopFocus.dispose();
-    unawaited(_camera?.dispose());
+    unawaited(_releaseCamera());
     super.dispose();
   }
 
@@ -130,30 +207,52 @@ class _InterviewScreenState extends State<InterviewScreen> {
         _demo ? _loadDemo : _init,
       );
     }
-    if (!_permissionsGranted && !_demo) {
-      return _buildError(
-        'Cal accés a la càmera i al micròfon',
-        'Sense aquests permisos no es pot gravar la resposta. Activa’ls a la configuració del navegador o del dispositiu i torna-ho a provar.',
-        _init,
-        icon: AppIcons.camoff,
-      );
-    }
-    if (_error case final error?) {
-      return _buildError('No s’ha pogut començar la gravació', error, _init);
-    }
+    if (_failure case final failure?) return _buildFailure(failure);
     return _buildRecorder(_question!);
   }
 
+  Widget _buildFailure(_Failure failure) => switch (failure) {
+        _Failure.permis => _buildError(
+            'Cal accés a la càmera i al micròfon',
+            'Sense aquests permisos no es pot gravar la resposta. Activa’ls a la configuració del navegador o del dispositiu i torna-ho a provar.',
+            _openCamera,
+            icon: AppIcons.camoff,
+          ),
+        _Failure.sensecam => _buildError(
+            'No s’ha trobat cap càmera',
+            'Connecta una càmera o obre Entrevista’t des d’un mòbil. Si ja n’hi ha una, comprova que cap altra aplicació l’estigui fent servir.',
+            _openCamera,
+            icon: AppIcons.camoff,
+          ),
+        _Failure.errgrav => _buildError(
+            'No s’ha pogut començar la gravació',
+            'La càmera ha deixat de respondre. No s’ha gravat ni enviat res: la pregunta et continua esperant.',
+            _openCamera,
+          ),
+        _Failure.errenv => _buildError(
+            'No s’ha pogut enviar la resposta',
+            'La gravació encara és en aquesta pàgina. Comprova la connexió i torna-la a enviar abans de sortir.',
+            _send,
+            action: 'Torna a enviar',
+          ),
+      };
+
   void _goHome() => context.goApp('/home');
 
-  Widget _buildError(String title, String body, VoidCallback retry, {AppIcons icon = AppIcons.warn}) {
+  Widget _buildError(
+    String title,
+    String body,
+    VoidCallback retry, {
+    AppIcons icon = AppIcons.warn,
+    String action = 'Torna-ho a provar',
+  }) {
     return MessageView(
       icon: icon,
       title: title,
       body: body,
       alert: true,
       actions: [
-        AppButton('Torna-ho a provar', onPressed: retry),
+        AppButton(action, onPressed: retry),
         AppButton('Torna a l’inici', kind: AppButtonKind.text, onPressed: _goHome),
       ],
     );
@@ -349,38 +448,47 @@ class _InterviewScreenState extends State<InterviewScreen> {
 
   Future<void> _init() async {
     if (!await _loadPrompt() || !mounted) return;
-    setState(() => _error = null);
-    try {
-      await _requestPermissions();
-      if (!mounted) return;
-      await _initCamera();
-      if (!mounted) return;
-      if (_camera != null) unawaited(_openOnboarding(onlyFirst: true));
-    } catch (e) {
-      if (mounted) setState(() => _error = 'Error inicialitzant: $e');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
+    await _openCamera();
   }
 
-  Future<void> _requestPermissions() async {
+  /// Also the retry after a camera failure: the question stays the same.
+  Future<void> _openCamera() async {
+    setState(() {
+      _loading = true;
+      _failure = null;
+    });
+    try {
+      // On the web the permission package says "no" also when there is no camera; the plugin's codes tell which.
+      if (!kIsWeb && !await _permitted()) {
+        if (mounted) _failure = _Failure.permis;
+      } else if (mounted) {
+        await _initCamera();
+      }
+    } catch (e) {
+      if (mounted) _failure = _cameraFailure(e);
+    }
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (_camera != null) unawaited(_openOnboarding(onlyFirst: true));
+  }
+
+  Future<bool> _permitted() async {
     try {
       final statuses = await [Permission.camera, Permission.microphone].request();
-      if (!mounted) return;
-      _permissionsGranted = statuses.values.every((s) => s.isGranted);
+      return statuses.values.every((s) => s.isGranted);
     } catch (_) {
-      // Some web browsers prompt when getUserMedia is called.
-      if (mounted) _permissionsGranted = true;
+      // Without the plugin, the camera asks for itself.
+      return true;
     }
   }
 
   Future<void> _initCamera() async {
-    if (!_permissionsGranted) return;
+    await _releaseCamera();
     final cameras = await availableCameras();
     if (!mounted) return;
     _cameras = cameras;
     if (_cameras.isEmpty) {
-      _error = 'No s’ha trobat cap càmera.';
+      _failure = _Failure.sensecam;
       return;
     }
     final front = _cameras.indexWhere((c) => c.lensDirection == CameraLensDirection.front);
@@ -388,10 +496,35 @@ class _InterviewScreenState extends State<InterviewScreen> {
     await _initCameraController(_cameras[_selectedCameraIndex]);
   }
 
-  Future<void> _initCameraController(CameraDescription description) async {
-    final previous = _camera;
+  Future<void> _releaseCamera() async {
+    final camera = _camera;
     _camera = null;
-    await previous?.dispose();
+    if (camera == null) return;
+    await _disposeQuietly(camera);
+  }
+
+  Future<void> _disposeQuietly(CameraController camera) async {
+    try {
+      await camera.dispose();
+    } catch (_) {
+      // Nothing to do about it, and it must not replace the error that led here.
+    }
+  }
+
+  /// Ends whatever the camera was doing and lets go of it.
+  void _failCamera(_Failure failure) {
+    _timer?.cancel();
+    unawaited(_releaseCamera());
+    setState(() {
+      _recording = false;
+      _uploading = false;
+      _loading = false;
+      _failure = failure;
+    });
+  }
+
+  Future<void> _initCameraController(CameraDescription description) async {
+    await _releaseCamera();
     if (!mounted) return;
     final controller = CameraController(
       description,
@@ -400,15 +533,15 @@ class _InterviewScreenState extends State<InterviewScreen> {
     );
     try {
       await controller.initialize();
-      if (!mounted) {
-        await controller.dispose();
-        return;
-      }
-      _camera = controller;
     } catch (_) {
-      await controller.dispose();
+      await _disposeQuietly(controller);
       rethrow;
     }
+    if (!mounted) {
+      await _disposeQuietly(controller);
+      return;
+    }
+    _camera = controller;
   }
 
   Future<void> _switchCamera() async {
@@ -428,7 +561,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
       _selectedCameraIndex = nextIndex;
       showToast(context, next.lensDirection == CameraLensDirection.back ? 'Càmera del darrere' : 'Càmera frontal');
     } catch (e) {
-      if (mounted) _error = 'Error canviant de càmera: $e';
+      if (mounted) _failCamera(_cameraFailure(e));
     } finally {
       if (mounted) setState(() => _switching = false);
     }
@@ -447,8 +580,8 @@ class _InterviewScreenState extends State<InterviewScreen> {
       await camera.startVideoRecording();
       if (!mounted) return;
       _beginClock();
-    } catch (e) {
-      if (mounted) _error = 'Error iniciant la gravació: $e';
+    } catch (_) {
+      if (mounted) _failCamera(_Failure.errgrav);
     } finally {
       if (mounted) setState(() => _starting = false);
     }
@@ -480,12 +613,7 @@ class _InterviewScreenState extends State<InterviewScreen> {
       });
       return;
     }
-    final camera = _camera;
-    final question = _question;
-    if (camera == null || question == null) {
-      setState(() => _error = 'No s’ha pogut enviar: càmera o pregunta no disponible.');
-      return;
-    }
+    final camera = _camera!;
     _timer?.cancel();
     setState(() {
       _recording = false;
@@ -501,18 +629,45 @@ class _InterviewScreenState extends State<InterviewScreen> {
       if (!RegExp(r'\.(mp4|webm|avi|mov|mkv|m4v|wmv)$', caseSensitive: false).hasMatch(name)) {
         name = 'recording.webm';
       }
+      _answer = (bytes: bytes, name: name);
+    } catch (_) {
+      if (mounted) _failCamera(_Failure.errgrav);
+      return;
+    }
+    await _send();
+  }
+
+  Future<void> _send() async {
+    final question = _question!;
+    final answer = _answer!;
+    setState(() {
+      _failure = null;
+      _uploading = true;
+    });
+    try {
       final interviewId = await ApiService.submitInterview(
         questionId: question.id,
         questionText: question.text,
-        videoBytes: bytes,
-        fileName: name,
+        videoBytes: answer.bytes,
+        fileName: answer.name,
       );
-      if (mounted) context.goApp('/report-sent/$interviewId');
-    } catch (e) {
-      if (!mounted) return;
+      await _closeQuestion();
+      if (!mounted || _done) return;
+      _dropGuard();
+      context.goApp('/report-sent/$interviewId');
+    } catch (_) {
+      final signedIn = await ApiService.isLoggedIn();
+      if (!signedIn) await _closeQuestion();
+      if (!mounted || _done) return;
+      if (!signedIn) {
+        // The refused token has signed the visitor out; an open question may have held the router back.
+        _dropGuard();
+        context.goApp('/landing');
+        return;
+      }
       setState(() {
         _uploading = false;
-        _error = 'Error en enviar la gravació: $e';
+        _failure = _Failure.errenv;
       });
     }
   }
