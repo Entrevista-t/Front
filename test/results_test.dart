@@ -309,14 +309,21 @@ void main() {
     expect(find.textContaining('Global, '), findsOneWidget);
   });
 
-  testWidgets('a server error: the same page, and the way to the profile', (tester) async {
-    _api(report: () => http.Response('{}', 500));
-    await _open(tester, '/results/7');
-    expect(find.text('No s’han pogut carregar els resultats'), findsOneWidget);
-    expect(find.text('Torna-ho a provar'), findsOneWidget);
-    await _press(tester, 'Torna al perfil');
-    expect(_address, '/profile');
-  });
+  for (final (name, report) in [
+    ('a server error', () => http.Response('{}', 500)),
+    ('no connection', () => throw http.ClientException('Failed to fetch')),
+  ]) {
+    testWidgets('$name: says so, not that the analysis goes on', (tester) async {
+      _api(report: report);
+      await _open(tester, '/results/7');
+      expect(find.text('No s’han pogut carregar els resultats'), findsOneWidget);
+      expect(find.text('El servidor no ha pogut respondre. Comprova la connexió i torna-ho a provar.'), findsOneWidget);
+      expect(find.textContaining('encara s’està processant'), findsNothing);
+      expect(find.text('Torna-ho a provar'), findsOneWidget);
+      await _press(tester, 'Torna al perfil');
+      expect(_address, '/profile');
+    });
+  }
 
   testWidgets('a failed analysis: says so and repeats the category', (tester) async {
     _api(report: () => http.Response('{"estat_proces":"error"}', 200));
@@ -364,6 +371,11 @@ void main() {
     expect(find.byType(AnimatedSize), findsNothing);
     final opacity = tester.widget<Opacity>(find.ancestor(of: _row('Estructura'), matching: find.byType(Opacity)).first);
     expect(opacity.opacity, 1);
+  });
+
+  testWidgets('a category name that wraps stands left, like the lines under it', (tester) async {
+    await _open(tester, '/results/1', demo: true);
+    expect(tester.widget<Text>(find.text('General')).textAlign, TextAlign.start);
   });
 
   testWidgets('on a phone on its side the summary stands left of the panel', (tester) async {

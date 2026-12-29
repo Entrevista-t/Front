@@ -33,8 +33,11 @@ class ResultsScreen extends StatefulWidget {
 
 /// Why there is no report to show.
 enum _Failure {
-  /// Not ready in time, or the server did not answer as it should.
+  /// Not ready in time: it may still come.
   unavailable,
+
+  /// The server did not answer as it should, or could not be reached.
+  server,
   analysis,
   unknown,
 }
@@ -110,7 +113,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
     if (message.contains('processament')) return _Failure.analysis;
     // Someone else's, not there, or not a number.
     if (RegExp(r'\((403|404|422)\)').hasMatch(message)) return _Failure.unknown;
-    return _Failure.unavailable;
+    if (message.contains('esgotat')) return _Failure.unavailable;
+    return _Failure.server;
   }
 
   void _retry() {
@@ -161,6 +165,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
           'No s’han pogut carregar els resultats',
           'S’ha esgotat el temps d’espera i l’anàlisi encara s’està processant. Torna-ho a provar d’aquí a uns minuts.',
         ),
+      _Failure.server => (
+          'No s’han pogut carregar els resultats',
+          'El servidor no ha pogut respondre. Comprova la connexió i torna-ho a provar.',
+        ),
       _Failure.analysis => (
           'No s’ha pogut analitzar la resposta',
           'La gravació no s’ha pogut processar. Pots repetir l’entrevista.',
@@ -174,7 +182,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
       title: title,
       body: body,
       actions: [
-        if (failure == _Failure.unavailable) AppButton('Torna-ho a provar', onPressed: _retry),
+        if (failure == _Failure.unavailable || failure == _Failure.server) AppButton('Torna-ho a provar', onPressed: _retry),
         if (failure == _Failure.analysis) AppButton('Repeteix l’entrevista', onPressed: _again),
         AppButton(
           'Torna al perfil',
@@ -258,6 +266,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
             children: [
               ScreenTitle(
                 _interview?.categoryName ?? 'Informe',
+                // Beside the ring, not centred over the date, also when the name wraps.
+                textAlign: TextAlign.start,
                 style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, letterSpacing: size * -.015),
               ),
               if (day != null) Text(day, textAlign: TextAlign.start, style: line),

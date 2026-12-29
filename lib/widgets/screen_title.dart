@@ -5,11 +5,12 @@ import 'package:flutter/material.dart';
 class ScreenTitle extends StatelessWidget {
   final String text;
   final TextStyle? style;
+  final TextAlign textAlign;
 
   /// Read out at once, for a message that something went wrong.
   final bool alert;
 
-  const ScreenTitle(this.text, {super.key, this.style, this.alert = false});
+  const ScreenTitle(this.text, {super.key, this.style, this.textAlign = TextAlign.center, this.alert = false});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -19,7 +20,7 @@ class ScreenTitle extends StatelessWidget {
         child: Focus(
           autofocus: true,
           skipTraversal: true,
-          child: Text(text, textAlign: TextAlign.center, style: style ?? Theme.of(context).textTheme.headlineLarge),
+          child: Text(text, textAlign: textAlign, style: style ?? Theme.of(context).textTheme.headlineLarge),
         ),
       );
 }
