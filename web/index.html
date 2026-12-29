@@ -96,6 +96,7 @@
     });
   </script>
 
-  <script src="flutter_bootstrap.js" async></script>
+  <!-- The query keeps the service worker of earlier builds from answering with its old copy. -->
+  <script src="flutter_bootstrap.js?worker=none" async></script>
 </body>
 </html>
