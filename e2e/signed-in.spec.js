@@ -19,8 +19,8 @@ const ui = {
   stop: 'Atura la gravació',
   saveProfile: 'Guardar canvis',
   photo: [719, 180],
-  accountMenu: [1337, 28],
-  signOut: 'Tancar sessió',
+  accountMenu: page => page.getByRole('button', { name: 'El teu compte' }),
+  signOut: 'Tanca la sessió',
 };
 
 test.use({ viewport: { width: 1366, height: 768 }, api: account() });
@@ -203,9 +203,9 @@ test.describe('signed in', () => {
 
   test('sign-out clears the token', async ({ page }) => {
     await openApp(page, '/#/home');
-    await expect(ui.text(page, 'Programació')).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Programació' })).toBeAttached();
     expect(await storedToken(page)).toBe(TOKEN);
-    await page.mouse.click(...ui.accountMenu);
+    await ui.accountMenu(page).click();
     await ui.button(page, ui.signOut).click();
     await expect.poll(() => storedToken(page)).toBeNull();
   });

@@ -1,69 +1,23 @@
-import 'package:flutter/material.dart';
-
 // ── Categories ───────────────────────────────────────────────────────────────
 
 class InterviewCategory {
   final String id;
   final String name;
-  final IconData icon;
   final String? description;
 
   InterviewCategory({
     required this.id,
     required this.name,
-    required this.icon,
     this.description,
   });
 
-  /// Maps category name (nom) to a Flutter icon using keyword matching.
-  static IconData _iconFromName(String nom) {
-    final lower = nom.toLowerCase();
-    const mapping = <String, IconData>{
-      'software': Icons.code,
-      'enginyer': Icons.code,
-      'dades': Icons.analytics,
-      'disseny': Icons.design_services,
-      'ux': Icons.design_services,
-      'projecte': Icons.people,
-      'marketing': Icons.campaign,
-      'financ': Icons.account_balance,
-      'comptab': Icons.account_balance,
-      'vend': Icons.storefront,
-      'recurs': Icons.groups,
-      'humans': Icons.groups,
-      'legal': Icons.gavel,
-      'assessor': Icons.gavel,
-      'salut': Icons.local_hospital,
-      'medic': Icons.local_hospital,
-      'school': Icons.school,
-      'devops': Icons.cloud,
-      'cloud': Icons.cloud,
-      'ciberseg': Icons.shield,
-      'seguretat': Icons.shield,
-      'product': Icons.rocket_launch,
-      'general': Icons.work_outline,
-    };
-    for (final entry in mapping.entries) {
-      if (lower.contains(entry.key)) return entry.value;
-    }
-    return Icons.work;
-  }
-
   factory InterviewCategory.fromJson(Map<String, dynamic> json) {
-    final nom = json['nom'] as String? ?? '';
     return InterviewCategory(
       id: json['id'].toString(),
-      name: nom,
-      icon: _iconFromName(nom),
+      name: json['nom'] as String? ?? '',
       description: json['descripcio'] as String?,
     );
   }
-
-  static List<InterviewCategory> defaults() => [
-        InterviewCategory(id: '0', name: 'Enginyeria de Software', icon: Icons.code, description: 'Algorismes, arquitectura i sistemes'),
-        InterviewCategory(id: '0', name: 'Disseny UX/UI', icon: Icons.design_services, description: 'UX/UI, prototipatge i recerca'),
-        InterviewCategory(id: '0', name: 'General', icon: Icons.work_outline, description: 'General'),
-      ];
 }
 
 // ── Questions ────────────────────────────────────────────────────────────────

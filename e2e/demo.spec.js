@@ -23,6 +23,24 @@ const skipTutorial = async page => {
   await expect(skip).toHaveCount(0);
 };
 
+// A signed-in visitor with a stored profile of her own. Returns what the storage then holds.
+const seedRosa = async context => {
+  await signIn(context);
+  const real = {
+    user_id: '7', user_name: '"Rosa Real"', user_email: '"rosa@example.test"',
+    user_created_at: '"2026-01-01T00:00:00"', user_photo_url: '"/uploads/profile_pictures/real.png"',
+  };
+  await context.addInitScript(values => {
+    if (sessionStorage.getItem('rosa')) return;
+    sessionStorage.setItem('rosa', '1');
+    for (const [key, value] of Object.entries(values)) localStorage.setItem(`flutter.${key}`, value);
+  }, real);
+  return {
+    'flutter.auth_token': JSON.stringify(TOKEN), 'flutter.home_onboarding_shown': 'true',
+    ...Object.fromEntries(Object.entries(real).map(([key, value]) => [`flutter.${key}`, value])),
+  };
+};
+
 test('home, a report, the profile and the FAQ ask for nothing but the files of the site', async ({ page, apiCalls }) => {
   const requests = [];
   page.on('request', request => {
@@ -30,7 +48,7 @@ test('home, a report, the profile and the FAQ ask for nothing but the files of t
     if (/^https?:$/.test(url.protocol)) requests.push(`${request.method()} ${url.origin}`);
   });
   await startApp(page, '/#/demo/home');
-  await expect(text(page, 'Finances')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Finances' })).toBeAttached();
   await goTo(page, '/demo/results/1');
   await expect(text(page, 'A pràctiques, l’aplicació trigava')).toBeAttached();
   await goTo(page, '/demo/profile');
@@ -43,21 +61,7 @@ test('home, a report, the profile and the FAQ ask for nothing but the files of t
 });
 
 test('a signed-in visitor keeps what is stored, and the demo shows none of it', async ({ context, page, apiCalls }) => {
-  await signIn(context);
-  const real = {
-    user_id: '7', user_name: '"Rosa Real"', user_email: '"rosa@example.test"',
-    user_created_at: '"2026-01-01T00:00:00"', user_photo_url: '"/uploads/profile_pictures/real.png"',
-  };
-  await context.addInitScript(values => {
-    if (sessionStorage.getItem('rosa')) return;
-    sessionStorage.setItem('rosa', '1');
-    for (const [key, value] of Object.entries(values)) localStorage.setItem(`flutter.${key}`, value);
-  }, real);
-  const seeded = {
-    'flutter.auth_token': JSON.stringify(TOKEN), 'flutter.home_onboarding_shown': 'true',
-    ...Object.fromEntries(Object.entries(real).map(([key, value]) => [`flutter.${key}`, value])),
-  };
-
+  const seeded = await seedRosa(context);
   await startApp(page, '/#/demo/home');
   await skipTutorial(page);
   await expect(page.getByText('Rosa Real')).toHaveCount(0);
@@ -77,6 +81,18 @@ test('a signed-in visitor keeps what is stored, and the demo shows none of it', 
   await expect(text(page, 'Programació')).toBeAttached({ timeout: 90_000 });
   await expect(page).toHaveURL(`${APP}/#/home`);
   expect(await page.evaluate(() => localStorage.getItem('flutter.auth_token'))).toBe(JSON.stringify(TOKEN));
+});
+
+test('leaving the demo from the account menu keeps the stored session', async ({ context, page, apiCalls }) => {
+  const seeded = await seedRosa(context);
+  await startApp(page, '/#/demo/home');
+  await skipTutorial(page);
+  await page.getByRole('button', { name: 'El teu compte' }).click();
+  await page.getByRole('button', { name: 'Surt de la demo' }).click();
+  // The landing sends a signed-in visitor on to the real home.
+  await expect(page).toHaveURL(`${APP}/#/home`, { timeout: 90_000 });
+  await expect(text(page, 'Programació')).toBeAttached({ timeout: 90_000 });
+  expect((await stored(page)).local).toEqual(seeded);
 });
 
 test('the interview of the demo touches neither camera nor microphone', async ({ page, apiCalls }) => {
