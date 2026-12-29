@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../main.dart' show EntrevistatApp;
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
 import '../services/nav.dart';
@@ -11,18 +12,21 @@ import '../theme/app_text.dart';
 import '../theme/breakpoints.dart';
 import '../widgets/account_menu.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_dialog.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/app_tabs.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/message_view.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/score_chart.dart';
 import '../widgets/screen_title.dart';
+import '../widgets/segmented.dart';
 import '../widgets/tab_panel.dart';
 
-const _tabIds = ['evolucio', 'informes'];
-const _tabLabels = ['Evolució', 'Informes'];
+const _tabIds = ['evolucio', 'informes', 'preferencies'];
+const _tabLabels = ['Evolució', 'Informes', 'Preferències'];
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -37,6 +41,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _name = 'Usuari';
   String _email = '';
   String? _photoUrl;
+  bool _confirmingDelete = false;
+  bool _deleting = false;
   bool _historyFailed = false;
 
   @override
@@ -203,9 +209,128 @@ class _ProfileScreenState extends State<ProfileScreen> {
         tab: tab,
         child: switch (tab) {
           'informes' => _buildReports(context),
+          'preferencies' => _buildPreferences(context),
           _ => _buildEvolution(context),
         },
       );
+
+  Widget _buildPreferences(BuildContext context) {
+    final theme = EntrevistatApp.themeNotifier;
+    final motion = EntrevistatApp.motionNotifier;
+    final rows = [
+      _SettingRow(
+        'Tema',
+        ListenableBuilder(
+          listenable: theme,
+          builder: (_, __) => Segmented<ThemeMode>(
+            label: 'Tema',
+            options: const {ThemeMode.light: 'Clar', ThemeMode.dark: 'Fosc'},
+            selected: theme.mode,
+            onChanged: theme.setMode,
+          ),
+        ),
+      ),
+      _SettingRow(
+        'Moviment',
+        MediaQuery.disableAnimationsOf(context)
+            ? Text('Aturat pel dispositiu',
+                style: appText(14, 500, color: context.colors.textSecondary))
+            : ListenableBuilder(
+                listenable: motion,
+                builder: (_, __) => Segmented<bool>(
+                  label: 'Moviment',
+                  options: const {false: 'Actiu', true: 'Aturat'},
+                  selected: motion.paused,
+                  onChanged: (paused) => motion.paused = paused,
+                ),
+              ),
+      ),
+      _SettingRow(
+        'Privacitat',
+        AppButton(
+          'Política de privacitat',
+          kind: AppButtonKind.text,
+          compact: true,
+          inset: 0,
+          onPressed: () => context.goApp('/privacy?from=preferencies'),
+        ),
+      ),
+      _SettingRow(
+        'Sessió',
+        AppButton(
+          _demo ? 'Surt de la demo' : 'Tanca la sessió',
+          kind: AppButtonKind.text,
+          compact: true,
+          inset: 0,
+          onPressed: _deleting ? null : _leave,
+        ),
+      ),
+      _SettingRow(
+        'Compte',
+        AppButton(
+          'Elimina el compte',
+          kind: AppButtonKind.text,
+          danger: true,
+          compact: true,
+          inset: 0,
+          onPressed: _deleting ? null : _deleteAccount,
+        ),
+      ),
+    ];
+    // As in the design, the line between two rows is part of the lower one's height.
+    return Column(
+      children: [
+        for (final (index, row) in rows.indexed)
+          Container(
+            decoration: index == 0
+                ? null
+                : BoxDecoration(border: Border(top: BorderSide(color: context.colors.borderSubtle))),
+            constraints: const BoxConstraints(minHeight: 64),
+            child: row,
+          ),
+      ],
+    );
+  }
+
+  Future<void> _leave() async {
+    final router = GoRouter.of(context);
+    if (!_demo) await ApiService.logout();
+    router.go('/landing');
+  }
+
+  Future<void> _deleteAccount() async {
+    if (_confirmingDelete || _deleting) return;
+    _confirmingDelete = true;
+    final confirmed = await confirmDialog(
+      context,
+      title: 'Vols eliminar el compte?',
+      body: 'S’esborraran el perfil i tots els informes. No es pot desfer.',
+      keep: 'Conserva el compte',
+      confirm: 'Elimina el compte',
+    );
+    _confirmingDelete = false;
+    if (!mounted || !confirmed) return;
+    if (_demo) {
+      // The new document reads the confirmation from the address.
+      context.go('/landing?demoDeleted=1');
+      return;
+    }
+
+    setState(() => _deleting = true);
+    try {
+      await ApiService.deleteAccount();
+      if (!mounted) return;
+      showToast(context, 'S’ha eliminat el compte');
+      context.go('/landing');
+    } catch (_) {
+      if (mounted) {
+        showToast(
+            context, 'No s’ha pogut eliminar el compte. Torna-ho a provar.');
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
 
   Widget _buildEvolution(BuildContext context) {
     if (_historyFailed) return _buildFailed();
@@ -298,6 +423,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (_) {}
     if (mounted) context.goApp(location);
   }
+}
+
+class _SettingRow extends StatelessWidget {
+  final String label;
+  final Widget action;
+
+  const _SettingRow(this.label, this.action);
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Text(label, style: appText(16, 600)),
+          const SizedBox(width: kS12),
+          Expanded(child: Align(alignment: Alignment.centerRight, child: action)),
+        ],
+      );
 }
 
 class _Figure extends StatelessWidget {

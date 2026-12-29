@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:app/main.dart';
 import 'package:app/models/interview_models.dart';
 import 'package:app/screens/profile_screen.dart';
 import 'package:app/services/api_service.dart';
@@ -113,6 +114,85 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/interview/1');
   });
 
+  testWidgets(
+      'preferences change the theme and link to privacy in the same mode',
+      (tester) async {
+    final theme = EntrevistatApp.themeNotifier;
+    await theme.load();
+    final router = await _open(tester, demo: true);
+    await tester.tap(find.text('Preferències'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aturat pel dispositiu'), findsOneWidget);
+    expect(find.text('Actiu'), findsNothing);
+    await tester.tap(find.text('Fosc'));
+    expect(theme.mode, ThemeMode.dark);
+    expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+    await tester.tap(find.text('Política de privacitat'));
+    await tester.pumpAndSettle();
+    expect(router.routerDelegate.currentConfiguration.uri.toString(),
+        '/demo/privacy?from=preferencies');
+    await theme.load();
+  });
+
+  for (final status in [200, 500]) {
+    testWidgets('deleting a signed-in account, answered $status', (tester) async {
+      final calls = _mockAccount(status);
+      final router = await _open(tester);
+      await tester.tap(find.text('Preferències'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Elimina el compte'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Conserva el compte'));
+      await tester.pumpAndSettle();
+      expect(calls.where((call) => call.startsWith('DELETE')), isEmpty);
+
+      await tester.tap(find.text('Elimina el compte'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Elimina el compte').last);
+      await tester.pumpAndSettle();
+      expect(calls.where((call) => call.startsWith('DELETE')), ['DELETE /usuarios/1']);
+      final gone = status == 200;
+      expect(find.text(gone ? 'S’ha eliminat el compte' : 'No s’ha pogut eliminar el compte. Torna-ho a provar.'),
+          findsOneWidget);
+      expect(router.routerDelegate.currentConfiguration.uri.path, gone ? '/landing' : '/profile');
+      expect((await SharedPreferences.getInstance()).getString('auth_token'), gone ? isNull : 'made-up');
+      await tester.pump(const Duration(seconds: 4));
+    });
+  }
+
+  testWidgets('with motion on, the movement can be stopped and the card takes its new height', (tester) async {
+    final motion = EntrevistatApp.motionNotifier;
+    addTearDown(() => motion.paused = false);
+    await _open(tester, demo: true, still: false);
+    // Not pumpAndSettle: the background never stands still.
+    await tester.tap(find.text('Preferències'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(_fade(tester, 'Tema'), inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Aturat pel dispositiu'), findsNothing);
+    await tester.tap(find.text('Aturat'));
+    await tester.pump();
+    expect(motion.paused, isTrue);
+  });
+
+  testWidgets('the five preference rows are 64 apart, lines included', (tester) async {
+    await _open(tester, demo: true);
+    await tester.tap(find.text('Preferències'));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('Compte')).dy - tester.getCenter(find.text('Tema')).dy, closeTo(4 * 64, .5));
+  });
+
+  testWidgets('with reduced motion a new tab is there at once', (tester) async {
+    await _open(tester, demo: true);
+    await tester.tap(find.text('Preferències'));
+    await tester.pump();
+    await tester.pump();
+    expect(_fade(tester, 'Tema'), 1);
+    expect(find.byType(AnimatedSize), findsNothing);
+  });
+
   for (final (size, height) in const [(Size(1440, 900), 270.0), (Size(844, 390), 270.0), (Size(600, 844), 220.0)]) {
     testWidgets('the chart is $height high at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
       await _open(tester, demo: true, size: size);
@@ -120,7 +200,41 @@ void main() {
     });
   }
 
+  testWidgets('only confirming deletion in the demo leaves the profile',
+      (tester) async {
+    final router = await _open(tester, demo: true);
+    await tester.tap(find.text('Preferències'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elimina el compte'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Conserva el compte'));
+    await tester.pumpAndSettle();
+    expect(router.routerDelegate.currentConfiguration.uri.toString(),
+        '/demo/profile?tab=preferencies');
+    await tester.tap(find.text('Elimina el compte'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elimina el compte').last);
+    await tester.pumpAndSettle();
+    expect(router.routerDelegate.currentConfiguration.uri.toString(),
+        '/landing?demoDeleted=1');
+    expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+  });
+}
 
+double _fade(WidgetTester tester, String text) =>
+    tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first).opacity;
+
+/// A signed-in account whose deletion answers with [status].
+List<String> _mockAccount(int status) {
+  SharedPreferences.setMockInitialValues({'auth_token': 'made-up', 'user_id': 1});
+  final calls = <String>[];
+  ApiService.httpClient = MockClient((request) async {
+    calls.add('${request.method} ${request.url.path}');
+    if (request.method == 'DELETE') return http.Response('{}', status);
+    return http.Response(
+        request.url.path == '/usuarios/me' ? '{"id":1,"nom":"Ada Prova","email":"ada@example.test"}' : '[]', 200);
+  });
+  return calls;
 }
 
 Map<String, dynamic> _session(int index, {String status = 'completat'}) => {
