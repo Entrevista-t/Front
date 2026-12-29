@@ -18,6 +18,7 @@ import 'services/web_bridge.dart';
 import 'theme/app_theme.dart';
 import 'theme/motion.dart';
 import 'theme/theme_notifier.dart';
+import 'widgets/app_toast.dart';
 
 Future<void> main() async {
   watchInput(); // before Flutter's own listeners, so that a Tab counts before it moves the focus
@@ -38,12 +39,17 @@ const bool kDevBypassLogin = kDebugMode && false;
 final _themeNotifier = ThemeNotifier();
 final _motionNotifier = MotionNotifier();
 
+const _demoDeletedKey = 'demoDeleted';
+
+bool _hasDemoExitNotice(Uri uri) => uri.queryParameters[_demoDeletedKey] == '1';
+
 CustomTransitionPage<void> _fadePage(BuildContext context, GoRouterState state, Widget child) {
   final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300);
+  final canShowExitNotice = state.uri.path == '/landing' || state.uri.path == '/home';
   return CustomTransitionPage<void>(
     // The path without the query: a tab change keeps the screen, another report is a new one.
     key: ValueKey(state.uri.path),
-    child: child,
+    child: canShowExitNotice ? _DemoExitNotice(pending: _hasDemoExitNotice(state.uri), child: child) : child,
     transitionDuration: duration,
     reverseTransitionDuration: duration,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -53,6 +59,45 @@ CustomTransitionPage<void> _fadePage(BuildContext context, GoRouterState state, 
       );
     },
   );
+}
+
+/// A fixed notice that survives the move out of the demo without storing anything in the browser.
+class _DemoExitNotice extends StatefulWidget {
+  const _DemoExitNotice({required this.pending, required this.child});
+
+  final bool pending;
+  final Widget child;
+
+  @override
+  State<_DemoExitNotice> createState() => _DemoExitNoticeState();
+}
+
+class _DemoExitNoticeState extends State<_DemoExitNotice> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pending) _showAfterBuild();
+  }
+
+  @override
+  void didUpdateWidget(_DemoExitNotice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.pending && !oldWidget.pending) _showAfterBuild();
+  }
+
+  void _showAfterBuild() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.pending || ModalRoute.of(context)?.isCurrent != true) return;
+      final uri = GoRouterState.of(context).uri;
+      final query = Map.of(uri.queryParametersAll)..remove(_demoDeletedKey);
+      final clean = Uri(path: uri.path, queryParameters: query.isEmpty ? null : query);
+      showToast(context, 'Demo: no hi havia cap compte per eliminar');
+      Router.neglect(context, () => context.go(clean.toString()));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The screens that exist twice, for accounts and for the demo.
@@ -122,6 +167,7 @@ final _router = GoRouter(
 
     // Logged in visiting login/landing → redirect to home
     if (loggedIn && (path == '/login' || path == '/landing' || path == '/')) {
+      if (path == '/landing' && _hasDemoExitNotice(state.uri)) return '/home?$_demoDeletedKey=1';
       return '/home';
     }
 
