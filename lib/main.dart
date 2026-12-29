@@ -1,5 +1,6 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:go_router/go_router.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
@@ -19,6 +20,8 @@ import 'theme/theme_notifier.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The web engine builds the accessibility tree only when asked.
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
   // Before the first frame, so that nothing flashes.
   await Future.wait([_themeNotifier.load(), _motionNotifier.load()]);
   runApp(const EntrevistatApp());
@@ -50,7 +53,9 @@ CustomTransitionPage<void> _fadePage(BuildContext context, GoRouterState state, 
 
 final _router = GoRouter(
   initialLocation: '/landing',
-  debugLogDiagnostics: true,
+  debugLogDiagnostics: kDebugMode,
+  // An unknown address.
+  onException: (_, __, router) => router.go('/landing'),
   refreshListenable: ApiService.authNotifier,
   redirect: (context, state) async {
     final path = state.uri.path;
@@ -131,7 +136,7 @@ class EntrevistatApp extends StatelessWidget {
       listenable: Listenable.merge([_themeNotifier, _motionNotifier]),
       builder: (context, _) {
         return MaterialApp.router(
-          title: "Entrevista't",
+          title: 'Entrevista’t',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
@@ -140,66 +145,14 @@ class EntrevistatApp extends StatelessWidget {
           routerConfig: _router,
           builder: (context, child) {
             final media = MediaQuery.of(context);
-            final isNarrow = media.size.width < 600;
             return MediaQuery(
               // Flutter for the web does not read the system's reduced-motion setting by itself.
               data: media.copyWith(disableAnimations: media.disableAnimations || prefersReducedMotion),
-              child: MotionScope(
-                notifier: _motionNotifier,
-                child: Stack(
-                  children: [
-                    child!,
-                    if (!isNarrow)
-                      Positioned(
-                        right: 16,
-                        bottom: 16,
-                        child: _ThemeToggleBubble(),
-                      ),
-                  ],
-                ),
-              ),
+              child: MotionScope(notifier: _motionNotifier, child: child!),
             );
           },
         );
       },
-    );
-  }
-}
-
-/// Floating bubble for toggling between light and dark mode.
-class _ThemeToggleBubble extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _themeNotifier.toggle(),
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: Theme.of(context).colorScheme.surface,
-            border: Border.all(
-              color: Theme.of(context).dividerColor.withValues(alpha: 0.3),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Icon(
-            isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-            size: 18,
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-          ),
-        ),
-      ),
     );
   }
 }

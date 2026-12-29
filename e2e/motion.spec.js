@@ -39,12 +39,10 @@ test('a reload keeps the dark theme', async ({ page }) => {
   const corner = () => page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
   const light = await corner();
 
-  // The theme button has no name yet: it sits in the bottom right corner.
-  const { width, height } = page.viewportSize();
-  await page.mouse.click(width - 38, height - 38);
-  await page.mouse.move(0, height - 1);
-  await page.waitForTimeout(2000);
-  expect(await page.evaluate(() => localStorage.getItem('flutter.theme_mode'))).toBe('"dark"');
+  // The FAQ page has no theme button until it gets the new frame: store the choice as the button would.
+  await page.evaluate(() => localStorage.setItem('flutter.theme_mode', '"dark"'));
+  await page.reload();
+  await open(page);
   const dark = await corner();
   expect(dark.equals(light)).toBe(false);
 

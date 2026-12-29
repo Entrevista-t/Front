@@ -46,6 +46,8 @@ const parts = request => Object.fromEntries(request.postDataBuffer().toString('l
 test('a guest who asks for the home screen ends on the landing screen', async ({ page, apiCalls }) => {
   await startApp(page, '/#/home');
   await onRoute(page, '/landing');
+  // The accessibility tree is on from the start, so the engine has removed its button for asking for it.
+  await expect(page.locator('flt-semantics-placeholder')).toHaveCount(0);
   expect(apiCalls).toEqual([]);
 });
 

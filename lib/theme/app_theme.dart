@@ -284,9 +284,23 @@ class AppTheme {
           iconColor: c.textSecondary,
           minimumSize: const Size(0, kTapTarget),
           padding: const EdgeInsets.symmetric(horizontal: kS12),
-          textStyle: buttonText,
+          textStyle: appText(15, 500, height: 1.2),
+          // The desktop's compact density would take the entries below 44 px.
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(kRadius10),
+          ),
+        ).copyWith(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.hovered) ? c.bgSurface : Colors.transparent,
+          ),
+          // No tint of Material's own: the fill is for the mouse, the line for the keyboard.
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          side: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.focused)
+                ? BorderSide(color: c.accent, width: kFocusWidth)
+                : BorderSide.none,
           ),
         ),
       ),

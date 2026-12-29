@@ -136,6 +136,12 @@ class AppIconButton extends StatelessWidget {
 
   /// Glass fill and a border.
   final bool outlined;
+
+  /// Card fill, border and shadow, for a button that lies over the page.
+  final bool raised;
+
+  /// The accent on its tint: the account button.
+  final bool tinted;
   final bool? toggled;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -146,6 +152,8 @@ class AppIconButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.outlined = false,
+    this.raised = false,
+    this.tinted = false,
     this.toggled,
     this.focusNode,
     this.autofocus = false,
@@ -171,16 +179,26 @@ class AppIconButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: hover
-                ? c.textPrimary.withValues(alpha: .07)
-                : outlined
-                    ? c.glassBg
-                    : c.textPrimary.withValues(alpha: 0),
-            border: outlined ? Border.all(color: c.borderSubtle) : null,
+            color: tinted
+                ? c.tint
+                : raised
+                    // Opaque, so that the page does not show through under the mouse.
+                    ? Color.alphaBlend(c.textPrimary.withValues(alpha: hover ? .07 : 0), c.bgElevated)
+                    : hover
+                        ? c.textPrimary.withValues(alpha: .07)
+                        : outlined
+                            ? c.glassBg
+                            : c.textPrimary.withValues(alpha: 0),
+            border: outlined || raised ? Border.all(color: c.borderSubtle) : null,
+            boxShadow: raised ? kShadowCorner : null,
           ),
           child: _tinted(
             context,
-            hover ? c.textPrimary : c.textSecondary,
+            tinted
+                ? c.accent
+                : hover
+                    ? c.textPrimary
+                    : c.textSecondary,
             (color) => AppIcon(icon, color: color),
           ),
         );

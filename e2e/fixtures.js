@@ -80,12 +80,8 @@ const startApp = async (page, path) => {
   await page.locator('#loading').waitFor({ state: 'detached', timeout: START_TIMEOUT });
 };
 
-// Full page load, then turn the accessibility tree on: the app has no readable text before that. Not needed after a
-// change of the #/ address only.
-const openApp = async (page, path) => {
-  await startApp(page, path);
-  await page.locator('flt-semantics-placeholder').dispatchEvent('click');
-};
+// The app turns its accessibility tree on by itself, so opening it needs nothing more.
+const openApp = startApp;
 
 const test = base.extend({
   // The API's answers: test.use({ api: { answer: request => ({ json, status }) } })

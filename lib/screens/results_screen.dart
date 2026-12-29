@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
+import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/account_menu.dart';
+import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
+import '../widgets/app_icons.dart';
 import '../widgets/app_section_header.dart';
+import '../widgets/app_shell.dart';
 import '../widgets/dot_grid_background.dart';
+import '../widgets/message_view.dart';
 
 class ResultsScreen extends StatefulWidget {
   final String sessionId;
@@ -151,53 +157,26 @@ class _ResultsScreenState extends State<ResultsScreen>
     }
 
     if (_error != null || _result == null) {
-      return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.home_rounded),
-            onPressed: () => context.go('/profile'),
-          ),
-          title: const Text('Informe'),
-        ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(kS32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.error_outline_rounded, size: 64, color: context.colors.textTertiary),
-                const SizedBox(height: kS24),
-                Text(
-                  'No s\'han pogut carregar els resultats',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: kS12),
-                Text(
-                  _error ?? 'Error desconegut',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: context.colors.textSecondary, height: 1.6,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: kS32),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    setState(() { _loading = true; _error = null; });
-                    _load();
-                  },
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
-                  label: const Text('Tornar a intentar'),
-                ),
-                const SizedBox(height: kS12),
-                TextButton.icon(
-                  onPressed: () => context.go('/profile'),
-                  icon: const Icon(Icons.person_rounded, size: 20),
-                  label: const Text('Tornar al perfil'),
-                ),
-              ],
+      void toProfile() => context.goApp('/profile?tab=informes');
+      return AppShell(
+        title: 'Informe',
+        leading: AppIconButton(AppIcons.back, label: 'Torna al perfil', onPressed: toProfile),
+        trailing: const [AccountMenu()],
+        body: MessageView(
+          icon: AppIcons.warn,
+          alert: true,
+          title: 'No s’han pogut carregar els resultats',
+          body: 'S’ha esgotat el temps d’espera i l’anàlisi encara s’està processant. Torna-ho a provar d’aquí a uns minuts.',
+          actions: [
+            AppButton(
+              'Torna-ho a provar',
+              onPressed: () {
+                setState(() { _loading = true; _error = null; });
+                _load();
+              },
             ),
-          ),
+            AppButton('Torna al perfil', kind: AppButtonKind.text, onPressed: toProfile),
+          ],
         ),
       );
     }
