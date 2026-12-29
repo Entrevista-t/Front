@@ -251,7 +251,9 @@ List<Widget> _languagePanel(
       ),
       row('Estructura', percent(r.discourseCoherence), 'Connexió lògica entre les idees exposades.'),
       row('Riquesa lèxica', percent(r.lexicalRichness), 'Varietat del vocabulari de la resposta.'),
-      row('Qualitat de la resposta', percent(r.answerQualityScore), 'Com de bé la resposta aborda la pregunta.'),
+      // The backend sends 0 when the text analysis failed: not a measure.
+      row('Qualitat de la resposta', r.answerQualityPercent > 0 ? r.answerQualityPercent : null,
+          'Com de bé la resposta aborda la pregunta.'),
     ]),
     const SizedBox(height: kS12),
     // One node, so that the button itself says whether it is open.

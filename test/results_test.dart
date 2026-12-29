@@ -226,6 +226,13 @@ void main() {
     });
   }
 
+  testWidgets('the quality of a failed text analysis is no data, not 0', (tester) async {
+    _api(metrics: _metrics()..['answer_quality_score'] = 0);
+    await _open(tester, '/results/7?tab=llenguatge');
+    expect(_in('Qualitat de la resposta', 'Sense dades'), findsOneWidget);
+    expect(find.descendant(of: _row('Qualitat de la resposta'), matching: find.byType(LinearProgressIndicator)), findsNothing);
+  });
+
   testWidgets('a missing measure says so, has no bar and no part in the sentence', (tester) async {
     _api(metrics: _metrics(video: false));
     await _open(tester, '/results/7');
