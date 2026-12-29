@@ -149,6 +149,50 @@ class InterviewSession {
   }
 }
 
+// ── Figures over the session list ────────────────────────────────────────────
+
+/// Mean of the analysed sessions; null when there is none.
+int? meanScore(Iterable<InterviewSession> sessions) {
+  final scores = sessions.map((s) => s.overallScore).whereType<double>();
+  if (scores.isEmpty) return null;
+  return (scores.reduce((a, b) => a + b) / scores.length).round();
+}
+
+/// Best analysed session of a category; null when there is none.
+int? bestScore(Iterable<InterviewSession> sessions, String categoryName) {
+  final scores = sessions
+      .where((s) => s.categoryName == categoryName)
+      .map((s) => s.overallScore)
+      .whereType<double>();
+  if (scores.isEmpty) return null;
+  return scores.reduce((a, b) => a > b ? a : b).round();
+}
+
+String scoreLabel(double score) =>
+    score >= 75 ? 'Fort' : score >= 50 ? 'Correcte' : 'A treballar';
+
+// ── Dates ────────────────────────────────────────────────────────────────────
+
+const _months = [
+  'gener', 'febrer', 'març', 'abril', 'maig', 'juny',
+  'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre',
+];
+const _shortMonths = [
+  'gen.', 'febr.', 'març', 'abr.', 'maig', 'juny',
+  'jul.', 'ag.', 'set.', 'oct.', 'nov.', 'des.',
+];
+
+/// "18 des."
+String shortDate(DateTime date) => '${date.day} ${_shortMonths[date.month - 1]}';
+
+/// "18 de desembre de 2026"
+String longDate(DateTime date) {
+  final month = _months[date.month - 1];
+  // Catalan elides "de" before a vowel.
+  final of = month.startsWith(RegExp('[aeiou]')) ? 'd’' : 'de ';
+  return '${date.day} $of$month de ${date.year}';
+}
+
 // ── Interview Results ────────────────────────────────────────────────────────
 
 class InterviewResult {
@@ -156,6 +200,8 @@ class InterviewResult {
   final String status;
   final String? transcript;
   final String? questionText;
+  final String? categoryName;
+  final DateTime? date;
 
   final double? durationTotal;
   final double? activeSpeechTime;
@@ -180,6 +226,8 @@ class InterviewResult {
     required this.status,
     this.transcript,
     this.questionText,
+    this.categoryName,
+    this.date,
     this.durationTotal,
     this.activeSpeechTime,
     this.confidenceIndex,
@@ -219,7 +267,53 @@ class InterviewResult {
   double get structureScore => ((discourseCoherence ?? 0) * 100).clamp(0, 100);
   double get lexicalScore => ((lexicalRichness ?? 0) * 100).clamp(0, 100);
   double get answerQualityPercent => ((answerQualityScore ?? 0) * 100).clamp(0, 100);
-  double get emotionalConsistencyScore => ((emotionalConsistency ?? 0) * 100).clamp(0, 100);
+
+  /// The backend sends a deviation (0 = perfectly steady), so the score is its inverse. Null when no face was
+  /// read: the backend then sends no shares, or three zeros with a deviation of 0.
+  double? get emotionalConsistencyScore {
+    final deviation = emotionalConsistency;
+    final shares = emotionDistribution;
+    if (deviation == null || shares == null || shares.values.every((v) => v == 0)) return null;
+    return ((1 - deviation) * 100).clamp(0, 100).toDouble();
+  }
+
+  // ── The three readings; null when none of their measures is there ──
+
+  double? get voiceScore => _mean([
+        if (communicationRhythmWpm != null || (durationTotal != null && activeSpeechTime != null)) fluencyScore,
+        if (confidenceIndex != null) confidenceScore,
+      ]);
+
+  double? get languageScore => _mean([
+        if ((questionAlignment ?? informationDensity ?? specificityIndex) != null) contentScore,
+        if (discourseCoherence != null) structureScore,
+        if (lexicalRichness != null) lexicalScore,
+        if (answerQualityScore != null) answerQualityPercent,
+      ]);
+
+  double? get expressionScore => emotionalConsistencyScore;
+
+  static double? _mean(List<double> values) =>
+      values.isEmpty ? null : values.reduce((a, b) => a + b) / values.length;
+
+  /// Strongest and weakest reading for the summary sentence; null with fewer than two. In a tie the order voice,
+  /// language, expression decides: the first is the strongest, the last the weakest.
+  ({String best, String worst})? get readingExtremes {
+    final readings = [
+      ('la veu', voiceScore),
+      ('el llenguatge', languageScore),
+      ('l’expressió', expressionScore),
+    ].where((r) => r.$2 != null).toList();
+    if (readings.length < 2) return null;
+    var best = readings.first, worst = readings.first;
+    for (final r in readings) {
+      if (r.$2! > best.$2!) best = r;
+      if (r.$2! <= worst.$2!) worst = r;
+    }
+    return (best: best.$1, worst: worst.$1);
+  }
+
+  String get label => scoreLabel(overallScore);
 
   double get overallScore {
     final scores = [
@@ -231,7 +325,7 @@ class InterviewResult {
       answerQualityPercent,
       emotionalConsistencyScore,
     ];
-    final nonZero = scores.where((s) => s > 0).toList();
+    final nonZero = scores.whereType<double>().where((s) => s > 0).toList();
     if (nonZero.isEmpty) return 0;
     nonZero.sort();
     final mid = nonZero.length ~/ 2;

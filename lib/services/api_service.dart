@@ -341,11 +341,57 @@ class ApiService {
     await _loadToken();
     // Fetch sessions, questions and categories in parallel
     final results = await Future.wait([
-      _client.get(Uri.parse('$_baseUrl/entrevistas/me'), headers: _jsonAuthHeaders),
-      _client.get(Uri.parse('$_baseUrl/preguntas'), headers: _jsonAuthHeaders),
-      _client.get(Uri.parse('$_baseUrl/categorias'), headers: _jsonAuthHeaders),
+      _get('/entrevistas/me'),
+      _get('/preguntas'),
+      _get('/categorias'),
     ]);
-    final sessionsRes = results[0];
+    return _sessions(results[0], results[1], results[2]);
+  }
+
+  /// Everything the home screen shows, with one sample question per category id.
+  static Future<
+      ({
+        List<InterviewCategory> categories,
+        List<InterviewSession> sessions,
+        Map<String, String> samples,
+      })> getHome() async {
+    await _loadToken();
+    final results = await Future.wait([
+      _get('/entrevistas/me'),
+      _get('/preguntas'),
+      _get('/categorias'),
+    ]);
+    final sessions = await _sessions(results[0], results[1], results[2]);
+    if (results[2].statusCode != 200) {
+      await _guard(results[2]);
+      throw Exception('Error carregant categories');
+    }
+    final samples = <String, String>{};
+    if (results[1].statusCode == 200) {
+      for (final q in jsonDecode(results[1].body) as List) {
+        if (q['id_categoria'] != null) {
+          samples.putIfAbsent('${q['id_categoria']}', () => q['text_pregunta'] as String);
+        }
+      }
+    }
+    return (
+      categories: (jsonDecode(results[2].body) as List)
+          .map((e) => InterviewCategory.fromJson(e))
+          .toList(),
+      sessions: sessions,
+      samples: samples,
+    );
+  }
+
+  static Future<http.Response> _get(String path) =>
+      _client.get(Uri.parse('$_baseUrl$path'), headers: _jsonAuthHeaders);
+
+  /// The session list, newest first, with its question and category names.
+  static Future<List<InterviewSession>> _sessions(
+    http.Response sessionsRes,
+    http.Response questionsRes,
+    http.Response categoriesRes,
+  ) async {
     if (sessionsRes.statusCode != 200) {
       await _guard(sessionsRes);
       throw Exception('Error carregant sessions');
@@ -353,32 +399,41 @@ class ApiService {
     final list = (jsonDecode(sessionsRes.body) as List)
         .map((e) => InterviewSession.fromJson(e))
         .toList();
+    _addNames(list, questionsRes, categoriesRes);
+    list.sort((a, b) => b.date.compareTo(a.date));
+    return list;
+  }
 
+  /// Fills in the question text and category name; a failed lookup leaves them empty.
+  static void _addNames(
+    List<InterviewSession> sessions,
+    http.Response questionsRes,
+    http.Response categoriesRes,
+  ) {
     // Build lookup maps for question text and category name
     Map<int, String> questionTexts = {};
     Map<int, int> questionCategories = {};
     Map<int, String> categoryNames = {};
-    if (results[1].statusCode == 200) {
-      for (final q in jsonDecode(results[1].body) as List) {
+    if (questionsRes.statusCode == 200) {
+      for (final q in jsonDecode(questionsRes.body) as List) {
         questionTexts[q['id'] as int] = q['text_pregunta'] as String;
-        questionCategories[q['id'] as int] = q['id_categoria'] as int;
+        // A question outlives its deleted category.
+        if (q['id_categoria'] != null) questionCategories[q['id'] as int] = q['id_categoria'] as int;
       }
     }
-    if (results[2].statusCode == 200) {
-      for (final c in jsonDecode(results[2].body) as List) {
+    if (categoriesRes.statusCode == 200) {
+      for (final c in jsonDecode(categoriesRes.body) as List) {
         categoryNames[c['id'] as int] = c['nom'] as String;
       }
     }
     // Enrich sessions
-    for (final s in list) {
+    for (final s in sessions) {
       if (s.questionId != null) {
         s.questionText = questionTexts[s.questionId];
         final catId = questionCategories[s.questionId];
         if (catId != null) s.categoryName = categoryNames[catId];
       }
     }
-    list.sort((a, b) => b.date.compareTo(a.date));
-    return list;
   }
 
   static Future<InterviewSession> getInterviewById(String interviewId) async {
@@ -388,7 +443,10 @@ class ApiService {
       headers: _jsonAuthHeaders,
     );
     if (res.statusCode == 200) {
-      return InterviewSession.fromJson(jsonDecode(res.body));
+      final session = InterviewSession.fromJson(jsonDecode(res.body));
+      final lookups = await Future.wait([_get('/preguntas'), _get('/categorias')]);
+      _addNames([session], lookups[0], lookups[1]);
+      return session;
     }
     await _guard(res);
     throw Exception("Error carregant l'entrevista");
@@ -458,25 +516,6 @@ class ApiService {
       throw Exception('Error obtenint resultats (${res.statusCode})');
     }
     throw Exception("Temps d'espera esgotat. L'analisi encara s'esta processant.");
-  }
-
-  /// Fetches the text of a single question by its ID.
-  /// Loads all questions and filters locally (no single-question endpoint).
-  static Future<String?> getQuestionText(int questionId) async {
-    await _loadToken();
-    final res = await _client.get(
-      Uri.parse('$_baseUrl/preguntas'),
-      headers: _jsonAuthHeaders,
-    );
-    if (res.statusCode == 200) {
-      final list = jsonDecode(res.body) as List;
-      for (final q in list) {
-        if (q['id'] == questionId) {
-          return q['text_pregunta'] as String?;
-        }
-      }
-    }
-    return null;
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────

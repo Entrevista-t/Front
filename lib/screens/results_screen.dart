@@ -20,6 +20,8 @@ class ResultsScreen extends StatefulWidget {
 /// Total number of staggered sections for entrance animation.
 const _sectionCount = 7;
 
+const _noData = 'Sense dades';
+
 class _ResultsScreenState extends State<ResultsScreen>
     with TickerProviderStateMixin {
   InterviewResult? _result;
@@ -82,36 +84,33 @@ class _ResultsScreenState extends State<ResultsScreen>
   Future<void> _load() async {
     try {
       var r = await ApiService.getResults(widget.sessionId);
-      // Fetch question text from interview detail
+      // Question, category and date come from the interview detail
       try {
         final interview = await ApiService.getInterviewById(widget.sessionId);
-        if (interview.questionId != null) {
-          final qText = await ApiService.getQuestionText(interview.questionId!);
-          if (qText != null) {
-            r = InterviewResult(
-              interviewId: r.interviewId,
-              status: r.status,
-              transcript: r.transcript,
-              questionText: qText,
-              durationTotal: r.durationTotal,
-              activeSpeechTime: r.activeSpeechTime,
-              confidenceIndex: r.confidenceIndex,
-              communicationRhythmWpm: r.communicationRhythmWpm,
-              questionAlignment: r.questionAlignment,
-              discourseCoherence: r.discourseCoherence,
-              informationDensity: r.informationDensity,
-              specificityIndex: r.specificityIndex,
-              lexicalRichness: r.lexicalRichness,
-              emotionDistribution: r.emotionDistribution,
-              dominantEmotion: r.dominantEmotion,
-              emotionalConsistency: r.emotionalConsistency,
-              llmFeedback: r.llmFeedback,
-              answerQualityScore: r.answerQualityScore,
-            );
-          }
-        }
+        r = InterviewResult(
+          interviewId: r.interviewId,
+          status: r.status,
+          transcript: r.transcript,
+          questionText: interview.questionText,
+          categoryName: interview.categoryName,
+          date: interview.date,
+          durationTotal: r.durationTotal,
+          activeSpeechTime: r.activeSpeechTime,
+          confidenceIndex: r.confidenceIndex,
+          communicationRhythmWpm: r.communicationRhythmWpm,
+          questionAlignment: r.questionAlignment,
+          discourseCoherence: r.discourseCoherence,
+          informationDensity: r.informationDensity,
+          specificityIndex: r.specificityIndex,
+          lexicalRichness: r.lexicalRichness,
+          emotionDistribution: r.emotionDistribution,
+          dominantEmotion: r.dominantEmotion,
+          emotionalConsistency: r.emotionalConsistency,
+          llmFeedback: r.llmFeedback,
+          answerQualityScore: r.answerQualityScore,
+        );
       } catch (_) {
-        // Silently ignore question fetch errors
+        // The report is shown without them
       }
       setState(() { _result = r; });
     } catch (e) {
@@ -349,7 +348,21 @@ class _ResultsScreenState extends State<ResultsScreen>
     );
   }
 
-  Widget _circleScore(String label, double value, double size) {
+  Widget _circleScore(String label, double? value, double size) {
+    if (value == null) {
+      return Column(
+        children: [
+          SizedBox(
+            width: size, height: size,
+            child: Center(
+              child: Text(_noData, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelSmall),
+            ),
+          ),
+          const SizedBox(height: kS8),
+          Text(label, style: Theme.of(context).textTheme.labelSmall),
+        ],
+      );
+    }
     final color = scoreColor(value);
     final curved = CurvedAnimation(
       parent: _scoreCtrl,
@@ -543,6 +556,7 @@ class _ResultsScreenState extends State<ResultsScreen>
   }
 
   Widget _buildReportsList(InterviewResult r) {
+    final stability = r.emotionalConsistencyScore;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -562,7 +576,7 @@ class _ResultsScreenState extends State<ResultsScreen>
             description: "Varietat i riquesa del vocabulari emprat en la resposta."),
           _reportItem('Qualitat de la resposta', '${r.answerQualityPercent.toStringAsFixed(0)}%', kAccent, Icons.verified_rounded,
             description: "Valoració global de com de bé la resposta aborda la pregunta formulada."),
-          _reportItem('Estabilitat emocional', '${r.emotionalConsistencyScore.toStringAsFixed(0)}%', kAccent, Icons.psychology_rounded,
+          _reportItem('Estabilitat emocional', stability == null ? _noData : '${stability.toStringAsFixed(0)}%', kAccent, Icons.psychology_rounded,
             description: "Consistència de les expressions facials durant la resposta."),
           _reportItem('Alineació amb la pregunta', '${((r.questionAlignment ?? 0) * 100).clamp(0, 100).toStringAsFixed(0)}%', kAccent, Icons.track_changes_rounded,
             description: "Mesura com de relacionada està la resposta amb la pregunta formulada."),
