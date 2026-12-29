@@ -4,7 +4,6 @@ const { APP, TOKEN, account, signIn, startApp, test, expect } = require('./fixtu
 // The clicks at coordinates fit the old screens at this size.
 test.use({ viewport: { width: 1366, height: 768 }, api: account() });
 
-const PHOTO_BUTTON = [719, 180];
 const RECORD_BUTTON = [683, 603];
 
 const goTo = async (page, address) => {
@@ -140,13 +139,9 @@ test('a guest changes a photo and a name, and nothing is sent or stored', async 
   await startApp(page, '/#/demo/home');
   await skipTutorial(page);
   await goTo(page, '/demo/profile/edit');
-  // The button has no name to wait for: click its place until the screen is there and answers.
-  await expect(page.locator('input[type="text"]').first()).toBeAttached();
-  await expect(async () => {
-    await page.mouse.click(...PHOTO_BUTTON);
-    await expect(text(page, 'La demo no puja fotos')).toBeAttached({ timeout: 2000 });
-  }).toPass();
-  await page.locator('flt-semantics[flt-tappable]', { hasText: 'Guardar canvis' }).last().click();
+  await page.getByRole('button', { name: 'Canvia la foto' }).click();
+  await expect(text(page, 'La demo no puja fotos')).toBeAttached();
+  await page.getByRole('button', { name: 'Desa els canvis' }).click();
   await expect(text(page, 'Demo: els canvis no es desen')).toBeAttached();
   await expect(page).toHaveURL(`${APP}/#/demo/profile`);
   expect(await stored(page)).toEqual({ local: {}, session: [] });

@@ -1,11 +1,26 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:file_picker/file_picker.dart';
+
 import '../services/api_service.dart';
 import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_text.dart';
+import '../theme/breakpoints.dart';
+import '../widgets/account_menu.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_field.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/app_shell.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/profile_avatar.dart';
+import '../widgets/screen_title.dart';
+
+final _emailPattern = RegExp(r'^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$');
+const _maxPhotoBytes = 5 * 1024 * 1024;
+const _photoExtensions = {'jpg', 'jpeg', 'png', 'webp', 'gif'};
+const _photoRefused = 'Tria una imatge JPEG, PNG, WebP o GIF de fins a 5 MB.';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -17,185 +32,196 @@ class EditProfileScreen extends StatefulWidget {
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
-  bool _loading = false;
-  bool _saved = false;
-  bool _hoverSave = false;
-  bool _hoverCamera = false;
+  final _nameFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  late final bool _demo;
+  String _name = '';
   String? _photoUrl;
-  final bool _demo = ApiService.demo;
+  String? _nameError;
+  String? _emailError;
+  bool _loadComplete = false;
+  bool _saving = false;
+  bool _choosingPhoto = false;
+  bool _saveFailed = false;
+  bool get _busy => _saving || _choosingPhoto;
 
   @override
   void initState() {
     super.initState();
+    _demo = ApiService.demo;
     _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final profile = await ApiService.getUserProfile();
-      _nameController.text = profile['nom'] as String? ?? '';
-      _emailController.text = profile['email'] as String? ?? '';
-      _photoUrl = profile['url_foto'] as String?;
-    } catch (_) {
-      // In the demo the stored values would be a real account's.
-      if (!_demo) {
-        final prefs = await SharedPreferences.getInstance();
-        _nameController.text = prefs.getString('user_name') ?? '';
-        _emailController.text = prefs.getString('user_email') ?? '';
-        _photoUrl = prefs.getString('user_photo_url');
-      }
-    }
-    setState(() {});
-  }
-
-  Future<void> _save() async {
-    if (_nameController.text.trim().isEmpty) return;
-    if (_demo) {
-      showToast(context, 'Demo: els canvis no es desen');
-      return context.goApp('/profile');
-    }
-    setState(() { _loading = true; });
-    try {
-      await ApiService.updateUserProfile(
-        nom: _nameController.text.trim(),
-        email: _emailController.text.trim(),
-      );
-      setState(() { _loading = false; _saved = true; });
-      await Future.delayed(const Duration(milliseconds: 800));
-      if (mounted) context.goApp('/profile');
-    } catch (e) {
-      setState(() { _loading = false; });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-        );
-      }
-    }
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _nameFocus.dispose();
+    _emailFocus.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickAndUploadPhoto() async {
-    if (_demo) return showToast(context, 'La demo no puja fotos');
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: false,
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.first;
-      if (file.bytes == null) return;
-      setState(() { _loading = true; });
-      final data = await ApiService.uploadProfilePicture(
-        file.bytes!.toList(),
-        file.name,
-      );
-      setState(() {
-        _photoUrl = data['url_foto'] as String?;
-        _loading = false;
-      });
-    } catch (e) {
-      setState(() { _loading = false; });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-        );
-      }
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.goApp('/profile'),
+    final c = context.colors;
+    final phone = context.isPhone;
+    return AppShell(
+      title: 'Edita el perfil',
+      leading: AppIconButton(AppIcons.back,
+          label: 'Torna al perfil', onPressed: _toProfile),
+      trailing: const [AccountMenu()],
+      body: Container(
+        width: 440,
+        margin: EdgeInsets.only(top: context.isSide ? 0 : 22),
+        decoration: c.cardShadow(),
+        child: Container(
+          decoration: BoxDecoration(
+            color: c.glassBg,
+            border: Border.all(color: c.glassBorder),
+            borderRadius: BorderRadius.circular(kRadiusGlass),
+          ),
+          padding: phone
+              ? const EdgeInsets.fromLTRB(kS20, kS20, kS20, kS8)
+              : const EdgeInsets.fromLTRB(26, 26, 26, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ScreenTitle(
+                'Edita el perfil',
+                textAlign: TextAlign.start,
+                style: Theme.of(context)
+                    .textTheme
+                    .headlineLarge!
+                    .copyWith(fontSize: 26),
+              ),
+              const SizedBox(height: kS16),
+              if (_loadComplete)
+                _buildForm(context)
+              else
+                const Center(child: AppSpinner()),
+            ],
+          ),
         ),
-        title: const Text('Editar perfil'),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(kS24),
+    );
+  }
+
+  void _toProfile() => context.goApp('/profile');
+
+  Future<void> _load() async {
+    var name = '';
+    var email = '';
+    String? photo;
+    try {
+      final profile = await ApiService.getUserProfile();
+      name = profile['nom'] as String? ?? '';
+      email = profile['email'] as String? ?? '';
+      photo = profile['url_foto'] as String?;
+    } catch (_) {
+      if (!_demo) {
+        final prefs = await SharedPreferences.getInstance();
+        name = prefs.getString('user_name') ?? '';
+        email = prefs.getString('user_email') ?? '';
+        photo = prefs.getString('user_photo_url');
+      }
+    }
+    if (!mounted) return;
+    _nameController.text = name;
+    _emailController.text = email;
+    setState(() {
+      _name = name;
+      _photoUrl = photo;
+      _loadComplete = true;
+    });
+  }
+
+  Widget _buildForm(BuildContext context) {
+    final c = context.colors;
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: DefaultTextStyle.merge(
+        textAlign: TextAlign.start,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: kS12),
-            Stack(
+            Row(
               children: [
-                CircleAvatar(
-                  radius: 52,
-                  backgroundColor: kAccent.withValues(alpha: 0.08),
-                  backgroundImage: !_demo && _photoUrl != null
-                      ? NetworkImage('${ApiService.baseUrl}$_photoUrl')
-                      : null,
-                  child: _demo || _photoUrl == null
-                      ? const Icon(Icons.person, color: kAccent, size: 56)
-                      : null,
-                ),
-                Positioned(
-                  bottom: 0, right: 0,
-                  child: GestureDetector(
-                    onTap: _pickAndUploadPhoto,
-                    child: MouseRegion(
-                      onEnter: (_) => setState(() => _hoverCamera = true),
-                      onExit: (_) => setState(() => _hoverCamera = false),
-                      cursor: SystemMouseCursors.click,
-                      child: AnimatedScale(
-                        scale: _hoverCamera ? 1.15 : 1.0,
-                        duration: kDurationFast,
-                        curve: kCurveHover,
-                        child: Container(
-                          width: 32, height: 32,
-                          decoration: BoxDecoration(
-                            color: kAccent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: context.colors.bgBase, width: 2),
-                          ),
-                          child: const Icon(Icons.camera_alt_outlined, color: Colors.white, size: 16),
-                        ),
-                      ),
-                    ),
+                ProfileAvatar(name: _name, photoUrl: _photoUrl, demo: _demo),
+                const SizedBox(width: kS16),
+                Flexible(
+                  child: AppButton(
+                    'Canvia la foto',
+                    kind: AppButtonKind.outline,
+                    onPressed: _busy ? null : _pickAndUploadPhoto,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: kS32),
-            _buildField(context, 'Nom', _nameController, Icons.person_outline),
+            if (_saveFailed) ...[
+              const SizedBox(height: kS16),
+              _buildSaveAlert(context),
+            ],
             const SizedBox(height: kS16),
-            _buildField(context, 'Correu electrònic', _emailController, Icons.email_outlined,
-                keyboardType: TextInputType.emailAddress),
-            const SizedBox(height: kS32),
-            MouseRegion(
-              onEnter: (_) => setState(() => _hoverSave = true),
-              onExit: (_) => setState(() => _hoverSave = false),
-              child: AnimatedContainer(
-                duration: kDurationFast,
-                curve: kCurveHover,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(kRadiusMd),
-                  boxShadow: _hoverSave ? kShadowGlow : [],
-                ),
-                child: ElevatedButton.icon(
-                  onPressed: _loading ? null : _save,
-                  icon: _loading
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Icon(_saved ? Icons.check_rounded : Icons.save_outlined, size: 18),
-                  label: Text(_saved ? 'Guardat!' : 'Guardar canvis'),
-                  style: _saved
-                      ? ElevatedButton.styleFrom(backgroundColor: kScoreGood)
-                      : null,
-                ),
-              ),
+            AppField(
+              label: 'Nom',
+              controller: _nameController,
+              focusNode: _nameFocus,
+              enabled: !_saving,
+              error: _nameError,
+              autofillHints: const [AutofillHints.name],
+              textInputAction: TextInputAction.next,
+              onChanged: (_) {
+                if (_nameError != null) setState(() => _nameError = null);
+              },
+              onSubmitted: (_) => _emailFocus.requestFocus(),
             ),
+            const SizedBox(height: kS16),
+            AppField(
+              label: 'Correu electrònic',
+              controller: _emailController,
+              focusNode: _emailFocus,
+              enabled: !_saving,
+              error: _emailError,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.email],
+              helper: Text('Hi enviem els informes en PDF.',
+                  style: appText(14, 500, color: c.textSecondary)),
+              onChanged: (_) {
+                if (_emailError != null) setState(() => _emailError = null);
+              },
+              onSubmitted: (_) => _save(),
+            ),
+            const SizedBox(height: 22),
+            AppButton('Desa els canvis', onPressed: _busy ? null : _save),
+            const SizedBox(height: kS4),
+            AppButton('Cancel·la',
+                kind: AppButtonKind.text, onPressed: _toProfile),
             const SizedBox(height: kS12),
-            TextButton(
-              onPressed: () => context.goApp('/profile'),
-              child: const Text('Cancel·lar'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSaveAlert(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: kS12),
+        decoration: BoxDecoration(
+            color: c.lowBg, borderRadius: BorderRadius.circular(kRadiusMd)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppIcon(AppIcons.warn, color: c.low),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'No s’han pogut desar els canvis. El que has escrit continua aquí: comprova la connexió i torna-ho a provar.',
+                style: appText(15, 500, height: 1.4, color: c.low),
+              ),
             ),
           ],
         ),
@@ -203,23 +229,75 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  Widget _buildField(BuildContext context, String label, TextEditingController ctrl, IconData icon,
-      {TextInputType? keyboardType}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: context.colors.textSecondary, fontWeight: FontWeight.w600,
-        )),
-        const SizedBox(height: kS8),
-        TextFormField(
-          controller: ctrl,
-          keyboardType: keyboardType,
-          decoration: InputDecoration(
-            prefixIcon: Icon(icon, size: 20),
-          ),
-        ),
-      ],
-    );
+  Future<void> _save() async {
+    if (_busy || !_loadComplete) return;
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    setState(() {
+      _nameError = name.isEmpty
+          ? 'Escriu el teu nom.'
+          : name.runes.length < 2
+              ? 'El nom ha de tenir com a mínim 2 caràcters.'
+              : null;
+      _emailError = _emailPattern.hasMatch(email)
+          ? null
+          : 'Escriu un correu com ara nom@exemple.cat.';
+      _saveFailed = false;
+    });
+    if (_nameError != null || _emailError != null) {
+      (_nameError != null ? _nameFocus : _emailFocus).requestFocus();
+      return;
+    }
+    if (_demo) {
+      showToast(context, 'Demo: els canvis no es desen');
+      _toProfile();
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      await ApiService.updateUserProfile(nom: name, email: email);
+      if (!mounted) return;
+      showToast(context, 'Canvis desats');
+      _toProfile();
+    } catch (_) {
+      if (mounted) setState(() => _saveFailed = true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _pickAndUploadPhoto() async {
+    if (_busy || !_loadComplete) return;
+    if (_demo) {
+      showToast(context, 'La demo no puja fotos');
+      return;
+    }
+
+    setState(() => _choosingPhoto = true);
+    try {
+      final choice = await FilePicker.platform.pickFiles(
+          type: FileType.image, allowMultiple: false, withData: true);
+      if (!mounted) return;
+      final file = choice?.files.firstOrNull;
+      if (file == null) return;
+      final bytes = file.bytes;
+      if (bytes == null ||
+          bytes.isEmpty ||
+          bytes.length > _maxPhotoBytes ||
+          !_photoExtensions.contains(file.extension?.toLowerCase())) {
+        showToast(context, _photoRefused);
+        return;
+      }
+      final data = await ApiService.uploadProfilePicture(bytes, file.name);
+      if (!mounted) return;
+      final photo = data['url_foto'] as String?;
+      if (photo != null) setState(() => _photoUrl = photo);
+      showToast(context, 'S’ha canviat la foto');
+    } catch (_) {
+      if (mounted) showToast(context, 'No s’ha pogut pujar la foto. Torna-ho a provar.');
+    } finally {
+      if (mounted) setState(() => _choosingPhoto = false);
+    }
   }
 }

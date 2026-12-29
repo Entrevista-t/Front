@@ -20,8 +20,8 @@ const ui = {
   answerTab: page => page.getByRole('radio', { name: 'Resposta' }),
   reportsTab: page => page.getByRole('radio', { name: 'Informes' }),
   profileReport: page => page.getByRole('button', { name: /^Programació, 1 febr\. de 2026/ }),
-  saveProfile: 'Guardar canvis',
-  photo: [719, 180],
+  saveProfile: page => page.getByRole('button', { name: 'Desa els canvis' }),
+  photo: page => page.getByRole('button', { name: 'Canvia la foto' }),
   accountMenu: page => page.getByRole('button', { name: 'El teu compte' }),
   signOut: 'Tanca la sessió',
 };
@@ -184,7 +184,7 @@ test.describe('signed in', () => {
     await expect(ui.profileName(page)).toHaveValue('Ada Prova');
     await type(ui.profileName(page), 'Ada Canviada');
     const sent = page.waitForRequest(r => r.url().endsWith('/usuarios/1') && r.method() === 'PATCH');
-    await ui.button(page, ui.saveProfile).click();
+    await ui.saveProfile(page).click();
     expect((await sent).postDataJSON()).toEqual({ nom: 'Ada Canviada', email: 'ada@example.test' });
     await onRoute(page, '/profile');
   });
@@ -192,13 +192,9 @@ test.describe('signed in', () => {
   test('choosing a photo uploads it', async ({ page, apiCalls }) => {
     await openApp(page, '/#/profile/edit');
     await expect.poll(() => apiCalls).toContain('GET /usuarios/me');
-    // The button has no name to wait for: click its place until the screen is there and asks for a file.
-    let chooser;
-    await expect(async () => {
-      chooser = page.waitForEvent('filechooser', { timeout: 2000 });
-      await page.mouse.click(...ui.photo);
-      await chooser;
-    }).toPass();
+    await expect(ui.photo(page)).toBeEnabled();
+    const chooser = page.waitForEvent('filechooser');
+    await ui.photo(page).click();
     const sent = page.waitForRequest(r => r.url().endsWith('/usuarios/me/foto') && r.method() === 'POST');
     await (await chooser).setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('not a real picture') });
     const form = parts(await sent);
