@@ -15,8 +15,8 @@ const ui = {
   wrongPassword: 'El correu o la contrasenya no són correctes.',
   register: 'Crea un compte',
   skipInterviewHelp: page => page.getByRole('button', { name: 'Omet' }),
-  record: [683, 603],
-  stop: 'Atura la gravació',
+  record: page => page.getByRole('button', { name: 'Comença a gravar' }),
+  stop: 'Atura i envia',
   answerTab: page => page.getByRole('radio', { name: 'Resposta' }),
   reportsTab: page => page.getByRole('radio', { name: 'Informes' }),
   profileReport: page => page.getByRole('button', { name: /^Programació, 1 febr\. de 2026/ }),
@@ -146,12 +146,23 @@ test.describe('signed in', () => {
     await expect(page.getByRole('dialog', { name: 'Et donem la benvinguda' })).toBeVisible();
     await ui.skipInterviewHelp(page).click();
     await expect(ui.skipInterviewHelp(page)).toHaveCount(0);
-    await page.mouse.click(...ui.record);
+    await ui.record(page).click();
     await expect(ui.button(page, ui.stop)).toBeVisible();
     await page.waitForTimeout(2000); // something to record
+    const exit = page.getByRole('button', { name: 'Surt de l’entrevista' });
+    await expect(exit).toHaveCount(0);
+    let releaseUpload;
+    await page.route('**/analyze', async route => {
+      await new Promise(resolve => { releaseUpload = resolve; });
+      await route.fallback();
+    });
     const sent = page.waitForRequest(r => r.url().endsWith('/analyze') && r.method() === 'POST');
     await ui.button(page, ui.stop).click();
     const form = parts(await sent);
+    await expect(page.getByRole('heading', { name: 'S’està enviant la resposta' })).toBeVisible();
+    await expect(exit).toHaveCount(0);
+    await expect.poll(() => !!releaseUpload).toBe(true);
+    releaseUpload();
     await onRoute(page, '/report-sent/7');
 
     expect(form.video.filename).toBe('recording.webm');
@@ -198,6 +209,10 @@ test.describe('signed in', () => {
     const sent = page.waitForRequest(r => r.url().endsWith('/usuarios/me/foto') && r.method() === 'POST');
     await (await chooser).setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('not a real picture') });
     const form = parts(await sent);
+    await expect(page.getByRole('heading', { name: 'S’està enviant la resposta' })).toBeVisible();
+    await expect(exit).toHaveCount(0);
+    await expect.poll(() => !!releaseUpload).toBe(true);
+    releaseUpload();
     expect(form.foto.filename).toBe('photo.png');
     expect(form.foto.content.toString()).toBe('not a real picture');
   });

@@ -1,0 +1,55 @@
+import 'package:app/screens/interview_screen.dart';
+import 'package:app/services/api_service.dart';
+import 'package:app/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> _open(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    theme: AppTheme.light(),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: true),
+      child: child!,
+    ),
+    home: const InterviewScreen(categoryId: '1'),
+  ));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    ApiService.demo = false;
+  });
+  tearDown(() {
+    ApiService.demo = false;
+    ApiService.httpClient = http.Client();
+  });
+
+  testWidgets('a failed question shows a retry before opening the camera', (tester) async {
+    ApiService.httpClient = MockClient((request) async => request.url.path == '/preguntas/random'
+        ? http.Response('{}', 500)
+        : http.Response('[]', 200));
+    await _open(tester, const Size(1440, 900));
+    expect(find.text('No s’ha pogut carregar la pregunta'), findsOneWidget);
+    expect(find.text('Torna-ho a provar'), findsOneWidget);
+    expect(find.byKey(const ValueKey('camera-frame')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the camera stands to the right of the question on a sideways phone', (tester) async {
+    ApiService.demo = true;
+    await _open(tester, const Size(844, 390));
+    final tutorial = find.text('Com funciona?');
+    final camera = find.byKey(const ValueKey('camera-frame'));
+    expect(tester.getTopLeft(camera).dx, greaterThan(tester.getTopRight(tutorial).dx));
+    expect(tester.getTopLeft(camera).dy, lessThan(tester.getBottomLeft(tutorial).dy));
+    expect(tester.takeException(), isNull);
+  });
+}

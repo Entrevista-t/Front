@@ -1,16 +1,30 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:permission_handler/permission_handler.dart';
+
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
 import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
-import '../theme/app_theme.dart' show kFontSans;
-import '../widgets/dot_grid_background.dart';
+import '../theme/app_text.dart';
+import '../theme/breakpoints.dart';
+import '../theme/motion.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/app_pressable.dart';
+import '../widgets/app_shell.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/message_view.dart';
 import '../widgets/onboarding_dialog.dart';
+import '../widgets/screen_title.dart';
 
+part 'interview_view.dart';
 
 class InterviewScreen extends StatefulWidget {
   final String categoryId;
@@ -26,168 +40,397 @@ class InterviewScreen extends StatefulWidget {
   State<InterviewScreen> createState() => _InterviewScreenState();
 }
 
-class _InterviewScreenState extends State<InterviewScreen>
-    with SingleTickerProviderStateMixin {
+class _InterviewScreenState extends State<InterviewScreen> {
+  late final bool _demo = ApiService.demo;
   CameraController? _camera;
   List<CameraDescription> _cameras = [];
   int _selectedCameraIndex = 0;
   Question? _question;
+  String? _category;
   bool _recording = false;
   bool _loading = true;
+  bool _switching = false;
+  bool _starting = false;
   bool _uploading = false;
   bool _permissionsGranted = false;
+  bool _questionFailed = false;
   String? _error;
   Duration _elapsed = Duration.zero;
   Timer? _timer;
-
-  late final AnimationController _ringPulseCtrl;
+  final _stopFocus = FocusNode();
 
   @override
   void initState() {
     super.initState();
-
-    _ringPulseCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2000),
-    )..repeat();
-
-    if (ApiService.demo) {
-      // The frame only: the demo asks for neither camera nor microphone.
-      _loading = false;
-      _permissionsGranted = true;
+    if (_demo) {
+      // The demo asks for neither camera nor microphone.
+      _loadPrompt();
     } else {
       _init();
     }
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _stopFocus.dispose();
+    unawaited(_camera?.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppShell(
+      title: 'Entrevista',
+      leading: _recording || _uploading || _starting
+          ? null
+          : AppIconButton(
+              AppIcons.close,
+              label: 'Surt de l’entrevista',
+              onPressed: _goHome,
+            ),
+      body: _buildBody(),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_uploading) {
+      return const _InterviewStatus(
+        title: 'S’està enviant la resposta',
+        body: 'No tanquis la pàgina fins que acabi la pujada.',
+        sending: true,
+      );
+    }
+    if (_loading) {
+      return const _InterviewStatus(
+        title: 'Inicialitzant la càmera…',
+        body: 'Si el navegador et demana permís per a la càmera i el micròfon, accepta’l.',
+      );
+    }
+    if (_questionFailed) {
+      return _buildError(
+        'No s’ha pogut carregar la pregunta',
+        'Comprova la connexió i torna-ho a provar.',
+        _demo ? _loadPrompt : _init,
+      );
+    }
+    if (!_permissionsGranted && !_demo) {
+      return _buildError(
+        'Cal accés a la càmera i al micròfon',
+        'Sense aquests permisos no es pot gravar la resposta. Activa’ls a la configuració del navegador o del dispositiu i torna-ho a provar.',
+        _init,
+        icon: AppIcons.camoff,
+      );
+    }
+    if (_error case final error?) {
+      return _buildError('No s’ha pogut començar la gravació', error, _init);
+    }
+    return _buildRecorder(_question!);
+  }
+
+  void _goHome() => context.goApp('/home');
+
+  Widget _buildError(String title, String body, VoidCallback retry, {AppIcons icon = AppIcons.warn}) {
+    return MessageView(
+      icon: icon,
+      title: title,
+      body: body,
+      alert: true,
+      actions: [
+        AppButton('Torna-ho a provar', onPressed: retry),
+        AppButton('Torna a l’inici', kind: AppButtonKind.text, onPressed: _goHome),
+      ],
+    );
+  }
+
+  Widget _buildRecorder(Question question) {
+    final side = context.isSide;
+    final size = MediaQuery.sizeOf(context);
+    final titleSize = side ? 26.0 : (size.width * .03).clamp(28.0, 42.0);
+    final prompt = Column(
+      children: [
+        if (_category case final category?) ...[
+          Semantics(
+            label: 'Categoria: $category',
+            excludeSemantics: true,
+            child: Text(category, style: appText(14, 500, color: context.colors.textSecondary)),
+          ),
+          const SizedBox(height: kS6),
+        ],
+        ScreenTitle(
+          question.text,
+          style: appText(titleSize, 300, serif: true, height: 1.1, spacing: -.02 * titleSize),
+        ),
+        SizedBox(height: side ? 10 : 14),
+        AppPressable(
+          onPressed: _recording || _starting ? null : () => showOnboardingDialog(context),
+          builder: (context, states) {
+            final c = context.colors;
+            final hover = states.contains(WidgetState.hovered);
+            return AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
+              constraints: const BoxConstraints(minHeight: kTapTarget),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              decoration: BoxDecoration(
+                color: c.mark.withValues(alpha: hover ? .15 : .08),
+                borderRadius: BorderRadius.circular(kRadiusPill),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(AppIcons.help, size: 18, color: c.accent),
+                  const SizedBox(width: 10),
+                  Flexible(child: Text('Com funciona?', style: appText(15, 600, color: c.accent))),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+    final frame = LayoutBuilder(
+      builder: (context, limits) {
+        final phone = context.isPhone;
+        final aspect = context.isTiny ? 4 / 3 : (phone && !side ? 1.0 : 16 / 9);
+        final width = side
+            ? limits.maxWidth
+            : math.min(
+                limits.maxWidth,
+                phone
+                    ? math.max(240.0, size.height - 446)
+                    : ((size.height - 496) * 16 / 9).clamp(300.0, 560.0),
+              );
+        final height = side ? math.min(width / aspect, size.height - 200) : width / aspect;
+        final lens = _camera?.description.lensDirection;
+        return Center(
+          child: _CameraFrame(
+            width: width,
+            height: height,
+            camera: _camera,
+            demo: _demo,
+            recording: _recording,
+            back: lens == CameraLensDirection.back,
+            showSwitch: _cameras.length > 1,
+            onSwitch: _recording || _starting || _switching ? null : _switchCamera,
+          ),
+        );
+      },
+    );
+    final progress = LayoutBuilder(
+      builder: (context, limits) => SizedBox(
+        width: math.min(side ? 200 : 320, limits.maxWidth * .8),
+        child: _RecordingBar(recording: _recording, elapsed: _elapsed),
+      ),
+    );
+    final controls = _RecordControls(
+      recording: _recording,
+      elapsed: _elapsed,
+      onStart: _demo || _starting || _switching ? null : _startRecording,
+      onStop: _stopAndSubmit,
+      stopFocus: _stopFocus,
+    );
+    return Column(
+      children: [
+        if (side) ...[
+          Row(
+            children: [
+              Expanded(flex: 5, child: prompt),
+              const SizedBox(width: 28),
+              Expanded(flex: 4, child: frame),
+            ],
+          ),
+          const SizedBox(height: kS8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 18,
+            children: [controls, progress],
+          ),
+        ] else ...[
+          prompt,
+          const SizedBox(height: 18),
+          frame,
+          const SizedBox(height: kS16),
+          progress,
+          const SizedBox(height: kS4),
+          controls,
+        ],
+      ],
+    );
+  }
+
+  Future<bool> _loadPrompt() async {
+    setState(() {
+      _loading = true;
+      _questionFailed = false;
+    });
+    final category = widget.categoryName;
+    final categoryFuture = category != null && category.isNotEmpty
+        ? Future<String?>.value(category)
+        : _findCategory();
+    try {
+      final results = await (
+        ApiService.getRandomQuestion(widget.categoryId),
+        categoryFuture,
+      ).wait;
+      if (!mounted) return false;
+      if (results.$1.text.trim().isEmpty) throw StateError('Empty question');
+      setState(() {
+        _question = results.$1;
+        _category = results.$2;
+        if (_demo) _loading = false;
+      });
+      return true;
+    } catch (_) {
+      if (!mounted) return false;
+      setState(() {
+        _questionFailed = true;
+        _loading = false;
+      });
+      return false;
+    }
+  }
+
+  Future<String?> _findCategory() async {
+    try {
+      final categories = await ApiService.getCategories();
+      for (final category in categories) {
+        if (category.id == widget.categoryId) return category.name;
+      }
+    } catch (_) {
+      // The question can still be answered if the category label is unavailable.
+    }
+    return null;
+  }
+
   Future<void> _init() async {
+    if (!await _loadPrompt() || !mounted) return;
+    setState(() => _error = null);
     try {
       await _requestPermissions();
-      await _loadQuestion();
+      if (!mounted) return;
       await _initCamera();
-      _showOnboardingIfNeeded();
+      if (!mounted) return;
+      if (_camera != null) unawaited(showOnboardingDialog(context));
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = 'Error inicialitzant: $e';
-        });
-      }
+      if (mounted) setState(() => _error = 'Error inicialitzant: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
-  }
-
-  Future<void> _showOnboardingIfNeeded() async {
-    if (mounted) {
-      await showOnboardingDialog(context);
-    }
-  }
-
-  void _openOnboarding() {
-    showOnboardingDialog(context);
   }
 
   Future<void> _requestPermissions() async {
     try {
       final statuses = await [Permission.camera, Permission.microphone].request();
-      setState(() {
-        _permissionsGranted = statuses.values.every((s) => s.isGranted);
-      });
+      if (!mounted) return;
+      _permissionsGranted = statuses.values.every((s) => s.isGranted);
     } catch (_) {
-      // permission_handler may throw on some web browsers (Safari, Linux);
-      // the browser itself will prompt when getUserMedia is called.
-      setState(() { _permissionsGranted = true; });
-    }
-  }
-
-  Future<void> _loadQuestion() async {
-    try {
-      final question = await ApiService.getRandomQuestion(widget.categoryId);
-      setState(() { _question = question; });
-    } catch (_) {
-      setState(() { _question = Question.fallback().first; });
+      // Some web browsers prompt when getUserMedia is called.
+      if (mounted) _permissionsGranted = true;
     }
   }
 
   Future<void> _initCamera() async {
-    if (!_permissionsGranted) {
-      setState(() { _loading = false; });
+    if (!_permissionsGranted) return;
+    final cameras = await availableCameras();
+    if (!mounted) return;
+    _cameras = cameras;
+    if (_cameras.isEmpty) {
+      _error = 'No s’ha trobat cap càmera.';
       return;
     }
-    try {
-      _cameras = await availableCameras();
-      if (_cameras.isEmpty) {
-        setState(() { _loading = false; _error = "No s'ha trobat cap càmera."; });
-        return;
-      }
-      // Default to front camera if available
-      _selectedCameraIndex = _cameras.indexWhere(
-        (c) => c.lensDirection == CameraLensDirection.front,
-      );
-      if (_selectedCameraIndex < 0) _selectedCameraIndex = 0;
-
-      await _initCameraController(_cameras[_selectedCameraIndex]);
-    } catch (e) {
-      setState(() { _error = 'Error inicialitzant la càmera: $e'; });
-    } finally {
-      setState(() { _loading = false; });
-    }
+    final front = _cameras.indexWhere((c) => c.lensDirection == CameraLensDirection.front);
+    _selectedCameraIndex = front < 0 ? 0 : front;
+    await _initCameraController(_cameras[_selectedCameraIndex]);
   }
 
   Future<void> _initCameraController(CameraDescription description) async {
+    final previous = _camera;
+    _camera = null;
+    await previous?.dispose();
+    if (!mounted) return;
+    final controller = CameraController(
+      description,
+      ResolutionPreset.medium,
+      enableAudio: true,
+    );
     try {
-      await _camera?.dispose();
-      final controller = CameraController(
-        description,
-        ResolutionPreset.medium,
-        enableAudio: true,
-      );
       await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
       _camera = controller;
-      if (mounted) setState(() {});
-    } catch (e) {
-      _camera = null;
+    } catch (_) {
+      await controller.dispose();
       rethrow;
     }
   }
 
   Future<void> _switchCamera() async {
-    if (_cameras.length < 2 || _recording) return;
+    if (_cameras.length < 2 || _recording || _starting || _switching) return;
+    setState(() => _switching = true);
     final nextIndex = (_selectedCameraIndex + 1) % _cameras.length;
+    final next = _cameras[nextIndex];
     try {
-      setState(() { _selectedCameraIndex = nextIndex; });
-      await _initCameraController(_cameras[nextIndex]);
+      await _initCameraController(next);
+      if (!mounted) return;
+      _selectedCameraIndex = nextIndex;
+      showToast(context, next.lensDirection == CameraLensDirection.back ? 'Càmera del darrere' : 'Càmera frontal');
     } catch (e) {
-      setState(() { _error = 'Error canviant de càmera: $e'; });
+      if (mounted) _error = 'Error canviant de càmera: $e';
+    } finally {
+      if (mounted) setState(() => _switching = false);
     }
   }
 
-  void _startRecording() async {
-    if (_camera == null || !_camera!.value.isInitialized) return;
+  Future<void> _startRecording() async {
+    final camera = _camera;
+    if (_demo || _recording || _starting || _switching || camera == null || !camera.value.isInitialized) return;
+    setState(() => _starting = true);
     try {
-      await _camera!.startVideoRecording();
-      setState(() { _recording = true; _elapsed = Duration.zero; });
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        setState(() { _elapsed += const Duration(seconds: 1); });
-      });
+      await camera.startVideoRecording();
+      if (!mounted) return;
+      _beginClock();
     } catch (e) {
-      setState(() { _error = 'Error iniciant la gravació: $e'; });
+      if (mounted) _error = 'Error iniciant la gravació: $e';
+    } finally {
+      if (mounted) setState(() => _starting = false);
     }
   }
 
-  void _stopAndSubmit() async {
+  void _beginClock() {
+    setState(() {
+      _recording = true;
+      _elapsed = Duration.zero;
+    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      setState(() => _elapsed = Duration(seconds: timer.tick));
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _recording) _stopFocus.requestFocus();
+    });
+  }
+
+  Future<void> _stopAndSubmit() async {
     if (!_recording) return;
     final camera = _camera;
     final question = _question;
     if (camera == null || question == null) {
-      setState(() { _error = "No s'ha pogut enviar: càmera o pregunta no disponible."; });
+      setState(() => _error = 'No s’ha pogut enviar: càmera o pregunta no disponible.');
       return;
     }
     _timer?.cancel();
-    setState(() { _recording = false; _uploading = true; });
+    setState(() {
+      _recording = false;
+      _uploading = true;
+    });
     try {
       final file = await camera.stopVideoRecording();
+      if (!mounted) return;
       final bytes = await file.readAsBytes();
-      // Web cameras typically record WebM; ensure filename has a valid extension
+      if (!mounted) return;
+      // Web cameras typically record WebM; ensure filename has a valid extension.
       var name = file.name;
       if (!RegExp(r'\.(mp4|webm|avi|mov|mkv|m4v|wmv)$', caseSensitive: false).hasMatch(name)) {
         name = 'recording.webm';
@@ -200,585 +443,11 @@ class _InterviewScreenState extends State<InterviewScreen>
       );
       if (mounted) context.goApp('/report-sent/$interviewId');
     } catch (e) {
-      setState(() { _uploading = false; _error = 'Error en enviar la gravació: $e'; });
+      if (!mounted) return;
+      setState(() {
+        _uploading = false;
+        _error = 'Error en enviar la gravació: $e';
+      });
     }
   }
-
-  String get _elapsedFormatted {
-    final m = _elapsed.inMinutes.toString().padLeft(2, '0');
-    final s = (_elapsed.inSeconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _ringPulseCtrl.dispose();
-    _camera?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_loading) return _buildLoading();
-    if (_uploading) return _buildUploading();
-    if (!_permissionsGranted) return _buildPermissionsError();
-    if (_error != null) return _buildError();
-
-    final question = _question ?? Question.fallback().first;
-    final size = MediaQuery.of(context).size;
-    final isMobile = size.width < 600;
-    final isLandscapePhone = size.width > size.height && size.height < 500;
-
-    return Scaffold(
-      body: DotGridBackground(
-        child: SafeArea(
-          child: Stack(
-            children: [
-              isLandscapePhone
-                  ? _buildLandscapeLayout(question)
-                  : _buildPortraitLayout(question, isMobile),
-
-              // Close button (top-left)
-              Positioned(
-                top: 8,
-                left: 8,
-                child: IconButton(
-                  icon: Icon(
-                    Icons.close,
-                    color: _recording
-                        ? context.colors.textDisabled
-                        : context.colors.textSecondary,
-                  ),
-                  onPressed: _recording ? null : () => context.goApp('/home'),
-                  style: IconButton.styleFrom(
-                    backgroundColor: context.colors.bgSurface.withValues(alpha: 0.7),
-                    shape: const CircleBorder(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ── Landscape phone layout (side-by-side) ──────────────────────
-  Widget _buildLandscapeLayout(Question question) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: kS24, vertical: kS8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Left column: question + tutorial
-          Expanded(
-            flex: 5,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  question.text,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontFamily: kFontSans,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 18,
-                    height: 1.25,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: kS8),
-                _buildTutorialButton(),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: kS16),
-
-          // Right column: camera + progress + record
-          Expanded(
-            flex: 4,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _buildCameraPreview(maxWidth: 280, maxHeight: 180, aspectRatio: 4 / 3),
-                const SizedBox(height: 4),
-                _buildProgressBar(maxWidth: 280),
-                const SizedBox(height: 6),
-                _buildCompactRecordButton(),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Portrait / desktop layout (vertical stack) ─────────────────
-  Widget _buildPortraitLayout(Question question, bool isMobile) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: kS48),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Question
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 700),
-                child: Text(
-                  question.text,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontFamily: kFontSans,
-                    fontWeight: FontWeight.w600,
-                    fontStyle: FontStyle.normal,
-                    fontSize: isMobile ? 22 : 38,
-                    height: 1.25,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: kS16),
-
-            // Tutorial button
-            _buildTutorialButton(),
-
-            const SizedBox(height: kS16),
-
-            // Camera preview
-            _buildCameraPreview(
-              maxWidth: isMobile ? 220 : 560,
-              maxHeight: isMobile ? 320 : double.infinity,
-              aspectRatio: isMobile ? 9 / 16 : 16 / 9,
-            ),
-
-            const SizedBox(height: kS8),
-
-            // Progress bar
-            _buildProgressBar(maxWidth: 560),
-
-            const SizedBox(height: kS16),
-
-            // Record button
-            Center(child: _buildRecordButton()),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── Shared helpers ─────────────────────────────────────────────
-
-  Widget _buildTutorialButton() {
-    return Center(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: _openOnboarding,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: kS16, vertical: kS8),
-            decoration: BoxDecoration(
-              color: kAccent.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(kRadiusFull),
-              border: Border.all(color: kAccent.withValues(alpha: 0.25)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.help_outline_rounded, size: 16, color: kAccent),
-                const SizedBox(width: 6),
-                Text(
-                  'Com funciona?',
-                  style: TextStyle(
-                    fontFamily: 'Satoshi',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: kAccent,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCameraPreview({
-    required double maxWidth,
-    required double maxHeight,
-    required double aspectRatio,
-  }) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(kRadiusMd + 3),
-              border: Border.all(color: context.colors.borderSubtle),
-            ),
-            child: AspectRatio(
-              aspectRatio: aspectRatio,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(kRadiusMd),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Container(
-                      color: context.colors.bgElevated,
-                      child: (_camera != null && _camera!.value.isInitialized)
-                          ? CameraPreview(_camera!)
-                          : _buildNoCameraPlaceholder(),
-                    ),
-                    if (_cameras.length > 1)
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: _recording ? null : _switchCamera,
-                            customBorder: const CircleBorder(),
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.black.withValues(alpha: 0.45),
-                              ),
-                              child: Icon(
-                                Icons.cameraswitch_rounded,
-                                size: 18,
-                                color: _recording
-                                    ? Colors.white.withValues(alpha: 0.3)
-                                    : Colors.white.withValues(alpha: 0.9),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProgressBar({required double maxWidth}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(kRadiusMd),
-          child: Opacity(
-            opacity: _recording ? 1.0 : 0.0,
-            child: LinearProgressIndicator(
-              value: (_elapsed.inSeconds / 60).clamp(0.0, 1.0),
-              minHeight: 4,
-              color: kAccent,
-              backgroundColor: context.colors.borderSubtle,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCompactRecordButton() {
-    return _recording ? _buildCompactStopBtn() : _buildCompactIdleBtn();
-  }
-
-  Widget _buildCompactStopBtn() {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: _stopAndSubmit,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFEF4444),
-            borderRadius: BorderRadius.circular(kRadiusFull),
-            boxShadow: [BoxShadow(color: const Color(0xFFEF4444).withValues(alpha: 0.3), blurRadius: 10, spreadRadius: 1)],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.stop_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: 6),
-              Text('Enviar', style: TextStyle(fontFamily: 'Satoshi', fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCompactIdleBtn() {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: _startRecording,
-        child: Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: kAccent,
-            boxShadow: [BoxShadow(color: kAccent.withValues(alpha: 0.25), blurRadius: 12, spreadRadius: 1)],
-          ),
-          child: const Icon(Icons.fiber_manual_record, color: Colors.white, size: 24),
-        ),
-      ),
-    );
-  }
-
-
-  Widget _buildRecordButton() {
-    // Fixed height prevents layout shift when switching states
-    return SizedBox(
-      height: 120,
-      child: _recording ? _buildStopButton() : _buildIdleRecordButton(),
-    );
-  }
-
-  Widget _buildStopButton() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: _stopAndSubmit,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: kS24, vertical: kS12),
-              decoration: BoxDecoration(
-                color: kAccent,
-                borderRadius: BorderRadius.circular(kRadiusFull),
-                boxShadow: [
-                  BoxShadow(
-                    color: kAccent.withValues(alpha: 0.25),
-                    blurRadius: 16,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.stop_rounded, color: Colors.white, size: 20),
-                  const SizedBox(width: kS8),
-                  const Text(
-                    'Atura la gravació',
-                    style: TextStyle(
-                      fontFamily: 'Satoshi',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: kS8),
-        Text(
-          _elapsedFormatted,
-          style: TextStyle(
-            color: context.colors.textSecondary,
-            fontWeight: FontWeight.w600,
-            fontSize: 15,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildIdleRecordButton() {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        AnimatedBuilder(
-          animation: _ringPulseCtrl,
-          builder: (context, _) {
-            final scale = 1.0 + 0.5 * _ringPulseCtrl.value;
-            final opacity = 1.0 - _ringPulseCtrl.value;
-            return Transform.scale(
-              scale: scale,
-              child: Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: kAccent.withValues(alpha: opacity * 0.5),
-                    width: 2,
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        GestureDetector(
-          onTap: _startRecording,
-          child: Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: kAccent,
-              boxShadow: [
-                BoxShadow(
-                  color: kAccent.withValues(alpha: 0.2),
-                  blurRadius: 16,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.fiber_manual_record_rounded,
-              color: Colors.white,
-              size: 32,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildNoCameraPlaceholder() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.videocam_off_outlined, size: 40, color: context.colors.textSecondary),
-        const SizedBox(height: kS8),
-        Text('Càmera no disponible',
-            style: Theme.of(context).textTheme.bodySmall),
-      ],
-    );
-  }
-
-  Widget _buildLoading() {
-    return const Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: kS16),
-            Text('Inicialitzant càmera...'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUploading() {
-    const steps = [
-      '1. Pujant vídeo...',
-      '2. Analitzant amb IA...',
-      '3. Generant informe...',
-    ];
-    return Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(kS24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: kS24),
-              Text(
-                'Processant resposta...',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: context.colors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: kS16),
-              ...steps.map((step) => Padding(
-                padding: const EdgeInsets.only(bottom: kS4),
-                child: Text(
-                  step,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: context.colors.textSecondary,
-                  ),
-                ),
-              )),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPermissionsError() {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Entrevista')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(kS24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.no_photography_rounded, size: 72, color: context.colors.textSecondary),
-              const SizedBox(height: kS24),
-              const Text(
-                'Cal accés a la càmera i el micròfon',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: kS8),
-              const Text(
-                "Atorga els permisos necessaris per poder\nenregistrar la simulació d'entrevista.",
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: kS24),
-              FilledButton.icon(
-                onPressed: openAppSettings,
-                icon: const Icon(Icons.settings),
-                label: const Text('Obrir configuració'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildError() {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Entrevista')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(kS24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, size: 72, color: kErrorRed),
-              const SizedBox(height: kS16),
-              Text(_error ?? '', textAlign: TextAlign.center),
-              const SizedBox(height: kS24),
-              FilledButton.icon(
-                onPressed: () => context.goApp('/home'),
-                icon: const Icon(Icons.home),
-                label: const Text("Tornar a l'inici"),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
-
