@@ -67,6 +67,28 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   /// Whether the measures behind the content score are shown; kept while other tabs are open.
   bool _contentOpen = false;
+  final _contentFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _contentFocus.dispose();
+    super.dispose();
+  }
+
+  /// When the page starts or stops scrolling, the web engine rebuilds what holds the button and the browser drops its
+  /// focus, while Flutter keeps it. Only a change of focus makes the engine give it back.
+  Future<void> _toggleContent() async {
+    setState(() => _contentOpen = !_contentOpen);
+    if (!_contentFocus.hasPrimaryFocus) return;
+    // Once the card has its new height.
+    await Future<void>.delayed(const Duration(milliseconds: 320));
+    if (!mounted || !_contentFocus.hasPrimaryFocus) return;
+    _contentFocus.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _contentFocus.requestFocus();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -301,7 +323,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
                 context,
                 r,
                 open: _contentOpen,
-                onToggle: () => setState(() => _contentOpen = !_contentOpen),
+                onToggle: _toggleContent,
+                focusNode: _contentFocus,
               ),
             'expressio' => _buildExpression(context, r),
             _ => _buildOverview(context, r),

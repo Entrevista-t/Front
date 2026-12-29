@@ -239,6 +239,7 @@ List<Widget> _languagePanel(
   InterviewResult r, {
   required bool open,
   required VoidCallback onToggle,
+  required FocusNode focusNode,
 }) {
   double? percent(double? share) => share == null ? null : (share * 100).clamp(0, 100).toDouble();
   MetricRow row(String name, double? value, String description) => MetricRow(name, value, description: description);
@@ -261,6 +262,7 @@ List<Widget> _languagePanel(
       child: Semantics(
         expanded: open,
         child: AppPressable(
+          focusNode: focusNode,
           onPressed: onToggle,
           pressedScale: 1,
           radius: BorderRadius.circular(kRadiusSm),

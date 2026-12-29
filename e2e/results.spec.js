@@ -65,3 +65,20 @@ test('Enter and Space open and close what the content score comes from', async (
   await page.keyboard.press('Space');
   await expect(measure).toHaveCount(0);
 });
+
+// The page starts to scroll when the three measures appear, and the engine rebuilds what the button sits in.
+test('the focus stays on the disclosure when opening it makes the page scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await startApp(page, '/#/demo/results/1?tab=llenguatge');
+  const button = page.getByRole('button', { name: 'De què surt el contingut' });
+  await expect(async () => {
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused({ timeout: 500 });
+  }).toPass();
+  for (const count of [1, 0, 1]) {
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Paraules amb contingut rellevant')).toHaveCount(count);
+    await page.waitForTimeout(600); // the card takes its new height
+    await expect(button).toBeFocused();
+  }
+});
