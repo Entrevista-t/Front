@@ -15,6 +15,9 @@ class AppPressable extends StatefulWidget {
   final String? label;
   final bool link;
   final bool? toggled;
+
+  /// Makes the control one choice of a group, announced as a radio button: Flutter 3.27 for the web says nothing
+  /// about `selected`.
   final bool? selected;
   final BorderRadius radius;
   final double pressedScale;
@@ -64,11 +67,12 @@ class _AppPressableState extends State<AppPressable> {
     // and a click anywhere on the background would trigger it.
     return Semantics(
       container: true,
-      button: !widget.link,
+      button: widget.selected == null ? !widget.link : null,
       link: widget.link,
       enabled: enabled,
       toggled: widget.toggled,
-      selected: widget.selected,
+      inMutuallyExclusiveGroup: widget.selected == null ? null : true,
+      checked: widget.selected,
       label: widget.label,
       child: FocusableActionDetector(
         enabled: enabled,

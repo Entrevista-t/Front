@@ -305,7 +305,13 @@ void main() {
       final buttons = find.byType(AppPressable);
       expect(tester.getSize(buttons.first), tester.getSize(buttons.last));
       expect(tester.getSize(buttons.first).height, 44);
-      expect(tester.getSemantics(buttons.first), containsSemantics(isButton: true, isSelected: true, label: 'Clar'));
+      expect(tester.getSemantics(buttons.first), containsSemantics(
+          isButton: false,
+          hasCheckedState: true,
+          isChecked: true,
+          isInMutuallyExclusiveGroup: true,
+          label: 'Clar',
+        ));
 
       Color fill() => (tester
               .widget<Container>(find.descendant(of: buttons.last, matching: find.byType(Container)))
@@ -320,7 +326,8 @@ void main() {
       }
       expect(fill(), AppColors.light.bgElevated);
       expect(selected, 'fosc');
-      expect(tester.getSemantics(buttons.last), containsSemantics(isSelected: true, label: 'Fosc'));
+      expect(tester.getSemantics(buttons.last), containsSemantics(isChecked: true, isInMutuallyExclusiveGroup: true, label: 'Fosc'));
+      expect(tester.getSemantics(buttons.first), containsSemantics(hasCheckedState: true, isChecked: false));
     }
     semantics.dispose();
   });

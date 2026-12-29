@@ -58,7 +58,7 @@ class Segmented<T> extends StatelessWidget {
     final on = value == selected;
     return AppPressable(
       onPressed: () => onChanged(value),
-      // Not `toggled`: the web would announce a switch instead of a button.
+      // Announced as a radio button; `toggled` would be a switch.
       selected: on,
       builder: (context, states) => AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
