@@ -186,6 +186,14 @@ void main() {
     expect(_result({'audio_metrics': {'confidence_index': 0.5}}).readingExtremes, isNull);
   });
 
+  test('a failed text analysis, which sends quality 0, does not count against the language', () {
+    final metrics = jsonDecode(jsonEncode(_rows[1])) as Map<String, dynamic>;
+    metrics['answer_quality_score'] = 0.0;
+    // Content, structure and lexical richness: 71, 75 and 68.
+    expect(_result(metrics).languageScore, closeTo(214 / 3, 0.01));
+    expect(_result({'answer_quality_score': 0.0}).languageScore, isNull);
+  });
+
   test('labels change at 75 and 50', () {
     expect([75, 74.9, 50, 49.9].map((v) => scoreLabel(v.toDouble())),
         ['Fort', 'Correcte', 'Correcte', 'A treballar']);

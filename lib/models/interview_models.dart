@@ -242,7 +242,8 @@ class InterviewResult {
         if ((questionAlignment ?? informationDensity ?? specificityIndex) != null) contentScore,
         if (discourseCoherence != null) structureScore,
         if (lexicalRichness != null) lexicalScore,
-        if (answerQualityScore != null) answerQualityPercent,
+        // The backend sends 0 when the text analysis failed: no sign of weak language.
+        if (answerQualityPercent > 0) answerQualityPercent,
       ]);
 
   double? get expressionScore => emotionalConsistencyScore;

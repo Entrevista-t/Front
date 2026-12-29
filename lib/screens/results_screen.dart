@@ -14,12 +14,15 @@ import '../theme/breakpoints.dart';
 import '../widgets/account_menu.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_icons.dart';
+import '../widgets/app_pressable.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/app_tabs.dart';
 import '../widgets/message_view.dart';
 import '../widgets/metric_row.dart';
 import '../widgets/score_ring.dart';
 import '../widgets/screen_title.dart';
+
+part 'results_panels.dart';
 
 /// The report of one interview: its score, and its detail in five tabs. The address keeps the tab.
 class ResultsScreen extends StatefulWidget {
@@ -59,6 +62,9 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   /// Null with no result: still loading.
   _Failure? _failure;
+
+  /// Whether the measures behind the content score are shown; kept while other tabs are open.
+  bool _contentOpen = false;
 
   @override
   void initState() {
@@ -307,9 +313,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: switch (tab) {
               'resposta' => _buildAnswer(context, r),
-              'veu' => _buildVoice(r),
-              'llenguatge' => _buildLanguage(r),
-              'expressio' => _buildExpression(r),
+              'veu' => _voicePanel(context, r),
+              'llenguatge' => _languagePanel(
+                  context,
+                  r,
+                  open: _contentOpen,
+                  onToggle: () => setState(() => _contentOpen = !_contentOpen),
+                ),
+              'expressio' => _buildExpression(context, r),
               _ => _buildOverview(context, r),
             },
           ),
@@ -387,18 +398,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
     final question = _interview?.questionText;
     final transcript = r.transcript?.trim() ?? '';
     final body = appText(16, 500, height: 1.55, color: context.colors.textSecondary);
-    Widget heading(String text) => Semantics(
-          header: true,
-          child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-        );
     return [
       if (question != null) _buildVerdict(context, question),
-      heading('Què en diu l’anàlisi'),
+      _heading(context, 'Què en diu l’anàlisi'),
       const SizedBox(height: kS4),
       Text(_comment(r), style: body),
       const SizedBox(height: 18),
       // The demo's answers are cut short.
-      heading(inDemo ? 'La teva resposta, fragment' : 'La teva resposta'),
+      _heading(context, inDemo ? 'La teva resposta, fragment' : 'La teva resposta'),
       const SizedBox(height: kS4),
       Text(transcript.isEmpty ? 'Sense dades' : '«$transcript»', style: body),
     ];
@@ -413,58 +420,13 @@ class _ResultsScreenState extends State<ResultsScreen> {
     return text;
   }
 
-  // The next three panels are lists of their measures.
-
-  List<Widget> _buildVoice(InterviewResult r) {
-    final timed = r.durationTotal != null && r.activeSpeechTime != null;
-    final wpm = r.communicationRhythmWpm;
+  List<Widget> _buildExpression(BuildContext context, InterviewResult r) {
+    final shares = _expressions(context, r);
+    // The largest share; in a tie the first of positive, neutral, tense.
+    final most = shares?.reduce((a, b) => b.share > a.share ? b : a);
     return [
-      MetricRow(
-        'Fluïdesa',
-        wpm != null || timed ? r.fluencyScore : null,
-        description: 'Combina el ritme de parla i la proporció de temps parlant.',
-      ),
-      const SizedBox(height: 18),
-      MetricRow(
-        'Seguretat',
-        r.confidenceIndex != null ? r.confidenceScore : null,
-        description: 'Índex de confiança basat en el to de veu i la fermesa.',
-      ),
-      const SizedBox(height: 18),
-      Text('Paraules per minut: ${wpm?.round() ?? 'Sense dades'}'),
-      Text('Temps de parla: ${timed ? '${r.speechRatio.round()} %' : 'Sense dades'}'),
-    ];
-  }
-
-  List<Widget> _buildLanguage(InterviewResult r) {
-    double? percent(double? share) => share == null ? null : (share * 100).clamp(0, 100).toDouble();
-    final rows = [
-      (
-        'Contingut',
-        (r.questionAlignment ?? r.informationDensity ?? r.specificityIndex) != null ? r.contentScore : null,
-        'Mitjana d’alineació amb la pregunta, densitat informativa i especificitat.',
-      ),
-      ('Estructura', percent(r.discourseCoherence), 'Connexió lògica entre les idees exposades.'),
-      ('Riquesa lèxica', percent(r.lexicalRichness), 'Varietat del vocabulari de la resposta.'),
-      ('Qualitat de la resposta', percent(r.answerQualityScore), 'Com de bé la resposta aborda la pregunta.'),
-      ('Alineació amb la pregunta', percent(r.questionAlignment), 'Com de relacionada està la resposta amb la pregunta.'),
-      ('Densitat informativa', percent(r.informationDensity), 'Paraules amb contingut rellevant respecte al total.'),
-      ('Índex d’especificitat', percent(r.specificityIndex), 'Grau de concreció, sense generalitats.'),
-    ];
-    return [
-      for (final (i, (name, value, description)) in rows.indexed) ...[
-        if (i > 0) const SizedBox(height: 18),
-        MetricRow(name, value, description: description),
-      ],
-    ];
-  }
-
-  List<Widget> _buildExpression(InterviewResult r) {
-    const names = {'positive': 'Positiva', 'neutral': 'Neutral', 'tense': 'Tensa'};
-    return [
-      MetricRow('Estabilitat emocional', r.expressionScore, description: 'Consistència de les expressions facials.'),
-      const SizedBox(height: 18),
-      Text('Emoció predominant: ${names[r.dominantEmotion] ?? 'Sense dades'}'),
+      if (most != null) _buildVerdict(context, 'Expressió ${most.name.toLowerCase()} el ${most.share} % de l’estona'),
+      ..._expressionPanel(context, r),
     ];
   }
 }

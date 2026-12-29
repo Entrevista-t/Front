@@ -50,3 +50,18 @@ test('the keyboard moves between the tabs, and the focus stays on them', async (
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Nova entrevista' })).toBeFocused();
 });
+
+test('Enter and Space open and close what the content score comes from', async ({ page }) => {
+  await startApp(page, '/#/demo/results/1?tab=llenguatge');
+  const button = page.getByRole('button', { name: 'De què surt el contingut' });
+  await expect(async () => {
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused({ timeout: 500 });
+  }).toPass();
+  // The words "densitat informativa" are also in the line under "Contingut".
+  const measure = page.getByText('Paraules amb contingut rellevant');
+  await page.keyboard.press('Enter');
+  await expect(measure).toHaveCount(1);
+  await page.keyboard.press('Space');
+  await expect(measure).toHaveCount(0);
+});

@@ -1,6 +1,7 @@
 // The report: its states, its tabs and what the first two of them say.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:app/screens/results_screen.dart';
 import 'package:app/services/api_service.dart';
@@ -8,6 +9,7 @@ import 'package:app/theme/app_theme.dart';
 import 'package:app/widgets/app_tabs.dart';
 import 'package:app/widgets/metric_row.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -134,6 +136,25 @@ String? _focused(WidgetTester tester) {
   final text = find.descendant(of: find.byElementPredicate((e) => e == context), matching: find.byType(Text));
   return text.evaluate().length == 1 ? tester.widget<Text>(text).data : null;
 }
+
+/// Where the middle of [key] stands on the range bar, as a part of its width.
+double _at(WidgetTester tester, String key, [double Function(Rect)? edge]) {
+  final part = find.byKey(ValueKey(key));
+  final track = tester.getRect(find.ancestor(of: part, matching: find.byType(Stack)).first);
+  final rect = tester.getRect(part);
+  return ((edge?.call(rect) ?? rect.center.dx) - track.left) / track.width;
+}
+
+const _disclosure = 'De què surt el contingut';
+
+SemanticsData _disclosureSemantics(WidgetTester tester) =>
+    tester.getSemantics(find.text(_disclosure)).getSemanticsData();
+
+double _chevron(WidgetTester tester) => tester
+    .widget<RotationTransition>(
+        find.descendant(of: find.byType(AnimatedRotation), matching: find.byType(RotationTransition)))
+    .turns
+    .value;
 
 double _panelHeight(WidgetTester tester) =>
     tester.getSize(find.ancestor(of: find.byType(AnimatedSize), matching: find.byType(DecoratedBox)).first).height;
@@ -360,7 +381,8 @@ void main() {
     final opacity = tester.widget<Opacity>(find.ancestor(of: _row('Estructura'), matching: find.byType(Opacity)).first);
     expect(opacity.opacity, inExclusiveRange(0, 1));
     await _wait(tester);
-    expect(half, inExclusiveRange(before, _panelHeight(tester)));
+    final after = _panelHeight(tester);
+    expect(half, inExclusiveRange(min(before, after), max(before, after)));
   });
 
   testWidgets('with reduced motion a new tab is there at once', (tester) async {
@@ -377,6 +399,164 @@ void main() {
     await _open(tester, '/results/1', demo: true);
     expect(tester.widget<Text>(find.text('General')).textAlign, TextAlign.start);
   });
+
+  for (final (wpm, position, at) in [
+    (60, 'per sota del', .01),
+    (98, 'per sota del', 18 / 120),
+    (119, 'per sota del', 39 / 120),
+    (120, 'dins del', 40 / 120),
+    (142, 'dins del', 62 / 120),
+    (170, 'dins del', 90 / 120),
+    (171, 'per sobre del', 91 / 120),
+    (176, 'per sobre del', 96 / 120),
+    (230, 'per sobre del', .99),
+  ]) {
+    testWidgets('$wpm words per minute: $position rang ideal, marker on the bar', (tester) async {
+      final metrics = _metrics();
+      (metrics['audio_metrics'] as Map)['communication_rhythm_wpm'] = wpm;
+      _api(metrics: metrics);
+      await _open(tester, '/results/7?tab=veu');
+      expect(find.text('$wpm paraules per minut, $position rang ideal', findRichText: true), findsOneWidget);
+      expect(_at(tester, 'marker'), closeTo(at, .001));
+      expect(_at(tester, 'ideal', (r) => r.left), closeTo(40 / 120, .001));
+      expect(_at(tester, 'ideal', (r) => r.right), closeTo(90 / 120, .001));
+      for (final label in ['120', 'ideal', '170']) {
+        expect(find.text(label), findsOneWidget);
+      }
+    });
+  }
+
+  testWidgets('the speaking time and its parts are written out', (tester) async {
+    await _open(tester, '/results/7?tab=veu');
+    expect(find.text('80 % de la gravació', findRichText: true), findsOneWidget);
+    expect(find.text('Parlant 80 %'), findsOneWidget);
+    expect(find.text('Pauses 20 %'), findsOneWidget);
+  });
+
+  testWidgets('without audio measures the voice says so and draws nothing', (tester) async {
+    _api(metrics: _metrics()..remove('audio_metrics'));
+    await _open(tester, '/results/7?tab=veu');
+    // Fluency, confidence, rhythm and speaking time.
+    expect(find.text('Sense dades'), findsNWidgets(4));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byKey(const ValueKey('marker')), findsNothing);
+    expect(find.textContaining('Parlant'), findsNothing);
+    expect(find.text('120'), findsNothing);
+  });
+
+  testWidgets('the measures of the language, and those of the content behind a button', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _open(tester, '/results/7?tab=llenguatge');
+    for (final (name, value) in [
+      ('Contingut', '68'),
+      ('Estructura', '70'),
+      ('Riquesa lèxica', '55'),
+      ('Qualitat de la resposta', '75'),
+    ]) {
+      expect(_in(name, value), findsOneWidget);
+    }
+    expect(_row('Densitat informativa'), findsNothing);
+    var semantics = _disclosureSemantics(tester);
+    expect(semantics.hasFlag(SemanticsFlag.hasExpandedState), isTrue);
+    expect(semantics.hasFlag(SemanticsFlag.isExpanded), isFalse);
+    expect(semantics.hasFlag(SemanticsFlag.isButton), isTrue);
+    expect(semantics.hasAction(SemanticsAction.tap), isTrue);
+
+    await _press(tester, _disclosure);
+    for (final (name, value) in [
+      ('Alineació amb la pregunta', '80'),
+      ('Densitat informativa', '60'),
+      ('Índex d’especificitat', '65'),
+    ]) {
+      expect(_in(name, value), findsOneWidget);
+    }
+    expect(_disclosureSemantics(tester).hasFlag(SemanticsFlag.isExpanded), isTrue);
+    expect(_chevron(tester), .5);
+
+    // It stays open while another tab is looked at.
+    await tester.tap(_tab('Veu'));
+    await _wait(tester);
+    await tester.tap(_tab('Llenguatge'));
+    await _wait(tester);
+    expect(_row('Densitat informativa'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('the keyboard opens and closes the content measures', (tester) async {
+    await _open(tester, '/results/1?tab=llenguatge', demo: true);
+    for (var i = 0; i < 12 && _focused(tester) != _disclosure; i++) {
+      await _key(tester, LogicalKeyboardKey.tab);
+    }
+    expect(_focused(tester), _disclosure);
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(_row('Densitat informativa'), findsOneWidget);
+    await _key(tester, LogicalKeyboardKey.space);
+    expect(_row('Densitat informativa'), findsNothing);
+  });
+
+  for (final still in [false, true]) {
+    testWidgets('the chevron ${still ? 'is turned at once with reduced motion' : 'turns in 250 ms'}', (tester) async {
+      await _open(tester, '/results/1?tab=llenguatge', demo: true, still: still);
+      await tester.ensureVisible(find.text(_disclosure));
+      await tester.tap(find.text(_disclosure));
+      await tester.pump();
+      await tester.pump(still ? Duration.zero : const Duration(milliseconds: 100));
+      expect(_chevron(tester), still ? .5 : inExclusiveRange(0, .5));
+    });
+  }
+
+  testWidgets('the expression is that of the largest share, in Catalan', (tester) async {
+    final metrics = _metrics();
+    (metrics['video_metrics'] as Map)
+      ..['emotion_distribution'] = {'positive': 20, 'neutral': 25, 'tense': 55}
+      ..['dominant_emotion'] = 'neutral';
+    _api(metrics: metrics);
+    await _open(tester, '/results/7?tab=expressio');
+    expect(find.text('Expressió tensa el 55 % de l’estona'), findsOneWidget);
+    for (final entry in ['Positiva 20 %', 'Neutral 25 %', 'Tensa 55 %']) {
+      expect(find.text(entry), findsOneWidget);
+    }
+    for (final word in ['tense', 'neutral', 'positive']) {
+      expect(find.text(word), findsNothing);
+    }
+    expect(_in('Estabilitat emocional', '80'), findsOneWidget);
+  });
+
+  testWidgets('a share of nothing has no piece in the bar, and a tie keeps the order', (tester) async {
+    final metrics = _metrics();
+    (metrics['video_metrics'] as Map)['emotion_distribution'] = {'positive': 0, 'neutral': 50, 'tense': 50};
+    _api(metrics: metrics);
+    await _open(tester, '/results/7?tab=expressio');
+    expect(find.text('Expressió neutral el 50 % de l’estona'), findsOneWidget);
+    expect(find.text('Positiva 0 %'), findsOneWidget);
+    final pieces = find.descendant(
+        of: find.byWidgetPredicate((w) => w is SizedBox && w.height == 12), matching: find.byType(DecoratedBox));
+    expect(pieces, findsNWidgets(2));
+  });
+
+  for (final (name, video) in [
+    ('all shares are 0', {'emotion_distribution': {'positive': 0.0, 'neutral': 0.0, 'tense': 0.0}, 'dominant_emotion': 'neutral', 'emotional_stability': 0.0}),
+    ('there are no video measures', null),
+  ]) {
+    testWidgets('no face read when $name', (tester) async {
+      _api(metrics: _metrics(video: false)..addAll({if (video != null) 'video_metrics': video}));
+      await _open(tester, '/results/7?tab=expressio');
+      expect(find.text('No s’ha pogut llegir l’expressió en aquesta gravació.'), findsOneWidget);
+      expect(find.textContaining('de l’estona'), findsNothing);
+      expect(find.textContaining('Neutral'), findsNothing);
+      expect(_in('Estabilitat emocional', 'Sense dades'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    });
+  }
+
+  for (final (size, columns) in const [(Size(390, 844), 1), (Size(844, 390), 2), (Size(1440, 900), 2)]) {
+    testWidgets('${size.width.toInt()}x${size.height.toInt()}: the measures stand in $columns columns', (tester) async {
+      await _open(tester, '/results/1?tab=llenguatge', demo: true, size: size);
+      final first = tester.getTopLeft(_row('Contingut')), second = tester.getTopLeft(_row('Estructura'));
+      expect(second.dy == first.dy, columns == 2);
+      expect(second.dx > first.dx, columns == 2);
+    });
+  }
 
   testWidgets('on a phone on its side the summary stands left of the panel', (tester) async {
     await _open(tester, '/results/1', demo: true, size: const Size(844, 390));
