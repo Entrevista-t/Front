@@ -57,15 +57,21 @@ test.describe('deletion fails', () => {
   });
 });
 
-test('demo deletion sends nothing and leaves a real session intact', async ({ context, page, apiCalls }) => {
-  await signIn(context);
-  await openApp(page, `/#/demo${preferences}`);
-  const before = await stored(page);
+// The notice has to outlive the page: leaving the demo loads a new one.
+for (const [who, address] of [['a signed-in visitor', '/home'], ['a guest', '/landing']]) {
+  test(`demo deletion says so once to ${who} and sends nothing`, async ({ context, page, apiCalls }) => {
+    if (address === '/home') await signIn(context);
+    await openApp(page, `/#/demo${preferences}`);
+    const before = await stored(page);
 
-  await deleteButton(page).click();
-  await deleteButton(prompt(page)).click();
-  // Leaving the demo loads a new page, where the visitor's own session takes him home.
-  await expect(page).toHaveURL(/#\/home/);
-  expect(deletions(apiCalls)).toEqual([]);
-  expect(await stored(page)).toEqual(before);
-});
+    await deleteButton(page).click();
+    await deleteButton(prompt(page)).click();
+    // The web engine also writes the words into its announcer, so count the ones on the page.
+    const notice = page.locator('flt-semantics').getByText('Demo: no hi havia cap compte per eliminar', { exact: true });
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveCount(1);
+    await expect(page).toHaveURL(`${APP}/#${address}`);
+    expect(deletions(apiCalls)).toEqual([]);
+    expect(await stored(page)).toEqual(before);
+  });
+}
