@@ -1,14 +1,55 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
-import '../theme/app_theme.dart' show kFontSerif, kFontSans;
-import '../widgets/dot_grid_background.dart';
+import '../theme/app_text.dart';
+import '../theme/breakpoints.dart';
+import '../theme/motion.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/app_shell.dart';
 import '../widgets/floating_glass_card.dart';
+import '../widgets/footer_link.dart';
+import '../widgets/how_it_works.dart';
+import '../widgets/screen_title.dart';
 
-// ═══════════════════════════════════════════════════════════════════════════
+/// What a report measures.
+const _chips = [
+  (AppIcons.target, 'Rellevància de resposta'),
+  (AppIcons.link, 'Coherència del discurs'),
+  (AppIcons.bars, 'Densitat d’informació'),
+  (AppIcons.zoom, 'Índex d’especificitat'),
+  (AppIcons.book, 'Riquesa lèxica'),
+  (AppIcons.shield, 'Índex de confiança'),
+  (AppIcons.wave, 'Ritme comunicatiu'),
+  (AppIcons.split, 'Distribució emocional'),
+  (AppIcons.peak, 'Emoció dominant'),
+  (AppIcons.bal, 'Estabilitat emocional'),
+];
+
+const _question = 'Pregunta d’exemple';
+const _comment = 'Comentari d’exemple';
+
+/// The floating cards: what each says and how wide it is, then its distance from the left (or else the right) and
+/// from the top (or else the bottom), as shares of the page. Samples, nobody is quoted.
+const _cards = <(String, String, double, double?, double?, double?, double?)>[
+  (_question, 'Quines són les teves principals fortaleses?', 264, .025, null, .13, null),
+  (_comment, 'Expliques un cas real i dones xifres, i això fa creïble la resposta.', 272, null, .04, .08, null),
+  (_question, 'Com sabries si una campanya ha funcionat?', 250, .015, null, .47, null),
+  (_comment, 'Tria un objectiu, digues una sola mesura i explica com la seguiries.', 272, null, .025, .44, null),
+  (_comment, 'Hi falta un exemple concret: explica una vegada que vas decidir esperar i què va passar.', 270, .05, null,
+      null, .03),
+  (_question, 'Explica’m un repte que hagis resolt recentment.', 256, null, .055, null, .05),
+];
+
+/// The footer is this high where the floating cards show, which is what they are laid out above.
+const _footerHeight = 56.0;
+
+/// How long the whole entrance takes: the last card starts at 0.6 s + 5 × 0.35 s and fades for 1.6 s.
+const _entrance = Duration(milliseconds: 3950);
+
 class LandingScreen extends StatefulWidget {
   const LandingScreen({super.key});
 
@@ -16,675 +57,346 @@ class LandingScreen extends StatefulWidget {
   State<LandingScreen> createState() => _LandingScreenState();
 }
 
-class _LandingScreenState extends State<LandingScreen>
-    with TickerProviderStateMixin {
-  late final AnimationController _stagger;
-  late final List<Animation<double>> _heroFades;
-  late final List<Animation<Offset>> _heroSlides;
-  bool _imagesPrecached = false;
-
-  static const _heroItems = 4;
-
-  // Testimonial data for floating cards
-  static const _reviews = [
-    _Review('Anna M.', "M'ha ajudat molt a preparar l'entrevista de Google!",
-        5, kAccentTeal),
-    _Review('Marc R.', "L'anàlisi de veu és increïble. Mai havia vist res igual.",
-        5, kAccentSky),
-    _Review('Laia P.', 'Vaig aconseguir la feina gràcies a practicar aquí.',
-        5, kAccentAmber),
-    _Review('Jordi S.', 'El feedback en temps real és molt útil per millorar.',
-        4, kAccentRose),
-    _Review('Núria V.', "L'informe PDF m'ajuda a veure el meu progrés real.",
-        5, kAccentTeal),
-    _Review('Marta G.', 'La millor eina de preparació que he provat mai.',
-        5, kAccentSky),
-  ];
-
-  // Avatar indices matching gender: F=4,6,7,9  M=5,8
-  static const _reviewAvatars = [4, 5, 6, 8, 7, 9];
-
-  @override
-  void initState() {
-    super.initState();
-    _stagger = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1600))
-      ..forward();
-
-    _heroFades = List.generate(_heroItems, (i) {
-      final s = (i * 0.15).clamp(0.0, 0.7);
-      final e = (s + 0.35).clamp(0.0, 1.0);
-      return CurvedAnimation(
-          parent: _stagger, curve: Interval(s, e, curve: Curves.easeOut));
-    });
-    _heroSlides = List.generate(_heroItems, (i) {
-      final s = (i * 0.15).clamp(0.0, 0.7);
-      final e = (s + 0.35).clamp(0.0, 1.0);
-      return Tween<Offset>(begin: const Offset(0, 0.12), end: Offset.zero)
-          .animate(CurvedAnimation(
-              parent: _stagger, curve: Interval(s, e, curve: Curves.easeOut)));
-    });
-  }
+class _LandingScreenState extends State<LandingScreen> with SingleTickerProviderStateMixin {
+  late final _enter = AnimationController(vsync: this, duration: _entrance);
+  final _howLink = FocusNode();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_imagesPrecached) {
-      _imagesPrecached = true;
-      for (final i in _reviewAvatars) {
-        precacheImage(AssetImage('assets/images/avatar_$i.png'), context);
-      }
-      for (int i = 1; i <= 3; i++) {
-        precacheImage(AssetImage('assets/images/avatar_$i.png'), context);
-      }
+    // The pause stops loops only, so the entrance asks the system's setting alone.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _enter.value = 1;
+    } else if (!_enter.isCompleted && !_enter.isAnimating) {
+      _enter.forward();
     }
   }
 
   @override
   void dispose() {
-    _stagger.dispose();
+    _enter.dispose();
+    _howLink.dispose();
     super.dispose();
   }
 
-  Widget _heroAnim(int i, Widget child) => SlideTransition(
-        position: _heroSlides[i],
-        child: FadeTransition(opacity: _heroFades[i], child: child));
-
-  Future<void> _launchUrl(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
-  // ── BUILD ────────────────────────────────────────────────────────────────
   @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final isWide = size.width > 700;
-
-    return Scaffold(
-      body: DotGridBackground(
-        child: Stack(
-          children: [
-            // Layer 1: Decorative oversized serif text
-            if (isWide) ...[
-              Positioned(
-                top: size.height * 0.12,
-                left: -40,
-                child: _decorativeText('Entrevista'),
-              ),
-              Positioned(
-                bottom: size.height * 0.10,
-                right: -30,
-                child: _decorativeText('Feedback'),
-              ),
-            ],
-
-            // Layer 2: Floating glass review cards
-            ..._buildFloatingCards(size, isWide),
-
-            // Layer 3: Main content
-            SafeArea(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: kPagePadding, vertical: kS32),
-                          child: _buildHero(context),
-                        ),
-                      ),
-                    ),
-                  ),
-                  _buildFooter(context),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── DECORATIVE BACKGROUND TEXT ──────────────────────────────────────────
-  Widget _decorativeText(String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontFamily: kFontSerif,
-        fontSize: 128,
-        fontWeight: FontWeight.w500,
-        fontStyle: FontStyle.normal,
-        color: context.colors.textPrimary.withValues(alpha: 0.03),
-        height: 1,
-      ),
-    );
-  }
-
-  // ── FLOATING REVIEW CARDS ──────────────────────────────────────────────
-  List<Widget> _buildFloatingCards(Size screen, bool isWide) {
-    if (!isWide) return [];
-
-    // Card positions scattered around the periphery
-    final positions = [
-      // Top-left
-      Offset(screen.width * 0.02, screen.height * 0.15),
-      // Top-right
-      Offset(screen.width * 0.72, screen.height * 0.10),
-      // Left middle
-      Offset(screen.width * 0.01, screen.height * 0.52),
-      // Right middle
-      Offset(screen.width * 0.74, screen.height * 0.48),
-      // Bottom-left
-      Offset(screen.width * 0.04, screen.height * 0.78),
-      // Bottom-right
-      Offset(screen.width * 0.70, screen.height * 0.76),
-    ];
-
-    final widths = [260.0, 280.0, 250.0, 290.0, 270.0, 260.0];
-    final opacities = [0.50, 0.60, 0.45, 0.55, 0.40, 0.65];
-
-    return List.generate(_reviews.length, (i) {
-      final review = _reviews[i];
-      final pos = positions[i];
-      return Positioned(
-        left: pos.dx,
-        top: pos.dy,
-        child: FloatingGlassCard(
-          width: widths[i],
-          delay: Duration(milliseconds: 800 + i * 600),
-          opacity: opacities[i],
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 28, height: 28,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: review.color.withValues(alpha: 0.3), width: 1.5),
-                    ),
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/images/avatar_${_reviewAvatars[i]}.png',
-                        width: 28, height: 28,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          width: 28, height: 28,
-                          color: review.color.withValues(alpha: 0.2),
-                          child: Icon(Icons.person, size: 16, color: review.color),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(review.name, style: TextStyle(
-                    fontFamily: kFontSans, fontSize: 12,
-                    fontWeight: FontWeight.w600, color: context.colors.textPrimary,
-                  )),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(review.text, style: TextStyle(
-                fontFamily: kFontSans, fontSize: 13,
-                color: context.colors.textSecondary, height: 1.4,
-              )),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(5, (s) => Icon(
-                  s < review.stars ? Icons.star_rounded : Icons.star_outline_rounded,
-                  size: 14,
-                  color: s < review.stars
-                      ? const Color(0xFFF59E0B)
-                      : context.colors.borderSubtle,
-                )),
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => AppShell(
+        title: 'Portada',
+        landing: true,
+        padding: _pagePadding(context),
+        body: context.showsDecoration ? _buildDecorated(context) : _buildHero(context),
+        footer: _buildFooter(context),
       );
-    });
+
+  /// Null leaves the frame's own space around the page.
+  EdgeInsets? _pagePadding(BuildContext context) {
+    // The cards reach the edges of the page.
+    if (context.showsDecoration) return EdgeInsets.zero;
+    // A phone held upright has less above the text than below it.
+    if (context.isPhone && !context.isSide) return EdgeInsets.fromLTRB(kS20, context.isTiny ? 52 : kS12, kS20, kS20);
+    return null;
   }
 
-  // ── HERO ─────────────────────────────────────────────────────────────────
-  Widget _buildHero(BuildContext context) {
+  Widget _buildDecorated(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 600),
-      child: Column(children: [
-        // App name in large Gambetta serif
-        _heroAnim(0, Text(
-          "Entrevista't",
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: kFontSerif,
-            fontSize: 72,
-            fontWeight: FontWeight.w500,
-            fontStyle: FontStyle.normal,
-            color: context.colors.textPrimary,
-            letterSpacing: -1,
-            height: 1.05,
-          ),
-        )),
-        const SizedBox(height: kS16),
-        _heroAnim(1, ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 512),
-          child: Text(
-            'Practica entrevistes simulades amb intel·ligència artificial. '
-            'Anàlisi de veu, eye tracking i informes PDF detallats.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: kFontSans,
-              fontSize: 18,
-              fontWeight: FontWeight.w400,
-              color: context.colors.textSecondary,
-              height: 1.6,
-            ),
-          ),
-        )),
-        const SizedBox(height: kS24),
-        _heroAnim(1, const _MetricsMarquee()),
-        const SizedBox(height: kS32),
-        _heroAnim(2, Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Primary CTA with hover glow
-            _PremiumButton(
-              onPressed: () => context.go('/login?mode=register'),
-              label: 'Comença ara',
-              icon: Icons.play_arrow_rounded,
-            ),
-          ],
-        )),
-        const SizedBox(height: kS16),
-        _heroAnim(2, GestureDetector(
-          onTap: () => context.go('/login'),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Text.rich(
-              TextSpan(
-                style: TextStyle(fontFamily: kFontSans, fontSize: 13,
-                  color: context.colors.textTertiary),
-                children: [
-                  const TextSpan(text: 'Ja tens compte? '),
-                  TextSpan(text: 'Inicia sessió',
-                    style: TextStyle(
-                      color: kAccent, fontWeight: FontWeight.w600)),
-                ],
-              ),
-            ),
-          ),
-        )),
-        const SizedBox(height: kS32),
-        _heroAnim(3, _buildTrustSection()),
-      ]),
+      constraints: BoxConstraints(minWidth: screen.width, minHeight: screen.height - _footerHeight),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(child: IgnorePointer(child: LayoutBuilder(builder: _buildDecoration))),
+          Padding(padding: const EdgeInsets.all(kS24), child: _buildHero(context)),
+        ],
+      ),
     );
   }
 
-  // ── TRUST SECTION ───────────────────────────────────────────────────────
-  Widget _buildTrustSection() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
+  Widget _buildDecoration(BuildContext context, BoxConstraints page) {
+    final (width, height) = (page.maxWidth, page.maxHeight);
+    final ghost = appText(128, 500, serif: true, height: 1, spacing: -1.28, color: context.colors.ghost);
+    final text = appText(14, 500, height: 1.45, color: context.colors.textSecondary);
+    double? share(double? part, double of) => part == null ? null : part * of;
+    return Stack(
       children: [
-        SizedBox(
-          width: 132, height: 40,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              ...List.generate(3, (i) {
-                final colors = [kAccentTeal, kAccentSky, kAccentAmber];
-                return Positioned(
-                  left: i * 26.0,
-                  child: Container(
-                    width: 40, height: 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors[i].withValues(alpha: 0.15),
-                      border: Border.all(color: context.colors.bgBase, width: 3),
-                    ),
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/images/avatar_${i + 1}.png',
-                        width: 34, height: 34,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          width: 34, height: 34,
-                          color: colors[i].withValues(alpha: 0.2),
-                          child: Icon(Icons.person, size: 20, color: colors[i]),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-              Positioned(
-                left: 2 * 26.0 + 28,
-                child: Container(
-                  width: 40, height: 40,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: context.colors.bgBase,
-                    border: Border.all(color: context.colors.borderSubtle, width: 2),
-                  ),
-                  child: Center(
-                    child: Text('+12k', style: TextStyle(
-                      fontFamily: kFontSans,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: context.colors.textSecondary,
-                    )),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Text.rich(
-          TextSpan(
-            style: TextStyle(fontFamily: kFontSans, fontSize: 13, color: context.colors.textTertiary),
-            children: [
-              const TextSpan(text: 'Uneix-te a '),
-              TextSpan(text: '12.000+', style: TextStyle(
-                fontWeight: FontWeight.w600, color: context.colors.textSecondary)),
-              const TextSpan(text: ' usuaris actius'),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── FOOTER ───────────────────────────────────────────────────────────────
-  Widget _buildFooter(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: kPagePadding, vertical: kS16),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _footerLink('FAQ', onTap: () => context.go('/faq')),
-        _footerDot(),
-        _footerLink('POLÍTICA DE PRIVACITAT', onTap: () => context.go('/privacy')),
-        _footerDot(),
-        _footerLink('GITHUB', onTap: () => _launchUrl('https://github.com/Entrevista-t/')),
-      ],
-    ),
-  );
-
-  Widget _footerLink(String text, {VoidCallback? onTap}) => MouseRegion(
-    cursor: SystemMouseCursors.click,
-    child: GestureDetector(
-      onTap: onTap ?? () {},
-      child: Text(
-        text,
-        style: TextStyle(
-          fontFamily: kFontSans,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: context.colors.textTertiary,
-          letterSpacing: 2.0,
-        ),
-      ),
-    ),
-  );
-
-  Widget _footerDot() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    child: Container(
-      width: 4, height: 4,
-      decoration: BoxDecoration(
-        color: context.colors.borderSubtle,
-        shape: BoxShape.circle,
-      ),
-    ),
-  );
-}
-
-// ── Premium CTA button with hover glow ──────────────────────────────────
-class _PremiumButton extends StatefulWidget {
-  final VoidCallback onPressed;
-  final String label;
-  final IconData icon;
-
-  const _PremiumButton({
-    required this.onPressed,
-    required this.label,
-    required this.icon,
-  });
-
-  @override
-  State<_PremiumButton> createState() => _PremiumButtonState();
-}
-
-class _PremiumButtonState extends State<_PremiumButton> {
-  bool _hovering = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
-      child: GestureDetector(
-        onTap: widget.onPressed,
-        child: AnimatedContainer(
-          duration: kDurationFast,
-          curve: kCurveHover,
-          transform: Matrix4.identity()..scale(_hovering ? 1.02 : 1.0),
-          transformAlignment: Alignment.center,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Background glow (visible on hover)
-              Positioned(
-                top: -2, left: -2, right: -2, bottom: -2,
-                child: AnimatedOpacity(
-                  opacity: _hovering ? 1.0 : 0.0,
-                  duration: kDurationFast,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(kRadiusFull),
-                      gradient: context.colors.gradientCtaGlow,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(kRadiusFull),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // Button
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                decoration: BoxDecoration(
-                  color: _hovering ? Colors.black : context.colors.textPrimary,
-                  borderRadius: BorderRadius.circular(kRadiusFull),
-                  boxShadow: _hovering
-                      ? [BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 50, offset: const Offset(0, 25),
-                        )]
-                      : null,
-                ),
-                child: Row(
+        Positioned(left: -40, top: height * .1, child: ExcludeSemantics(child: Text('Entrevista', style: ghost))),
+        Positioned(right: -30, bottom: height * .06, child: ExcludeSemantics(child: Text('Feedback', style: ghost))),
+        for (final (n, (kind, words, cardWidth, left, right, top, bottom)) in _cards.indexed)
+          Positioned(
+            left: share(left, width),
+            right: share(right, width),
+            top: share(top, height),
+            bottom: share(bottom, height),
+            child: FadeTransition(
+              opacity: _part(600 + n * 350, 1600, Curves.ease),
+              alwaysIncludeSemantics: true,
+              child: FloatingGlassCard(
+                width: cardWidth,
+                period: Duration(seconds: 22 + 2 * n),
+                delay: Duration(seconds: 5 * n),
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(widget.icon,
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF1A1A1A)
-                          : Colors.white,
-                      size: 18),
-                    const SizedBox(width: 12),
-                    Text(widget.label, style: TextStyle(
-                      fontFamily: kFontSans,
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF1A1A1A)
-                          : Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    )),
+                    Text(kind, textAlign: TextAlign.start, style: text.copyWith(fontSize: 13)),
+                    const SizedBox(height: kS4),
+                    Text(words, textAlign: TextAlign.start, style: text),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
+      ],
+    );
+  }
+
+  Widget _buildHero(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final (phone, tiny, side) = (context.isPhone, context.isTiny, context.isSide);
+    final still = MediaQuery.disableAnimationsOf(context);
+    // The list that does not move is tall: on a phone it goes below the buttons, so that they stay in view.
+    final chipsLast = still && (phone || screen.height <= 500);
+    final muted = context.colors.textSecondary;
+
+    final titleSize =
+        side ? 46.0 : (phone ? (screen.width * .174).clamp(50.0, 72.0) : (screen.width * .062).clamp(56.0, 88.0));
+    final leadSize = side ? 15.0 : (phone ? 17.0 : 18.0);
+    final chips = _rise(
+      1,
+      Padding(
+        padding: EdgeInsets.only(top: chipsLast ? 22 : (side ? kS12 : (tiny ? 18 : 26))),
+        child: const _Chips(),
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _rise(
+          0,
+          ScreenTitle(
+            'Entrevista’t',
+            style: appText(titleSize, 300,
+                serif: true, height: 1.05, spacing: titleSize * -.025, color: context.colors.textPrimary),
+          ),
+        ),
+        _rise(
+          1,
+          Padding(
+            padding: EdgeInsets.only(top: side ? kS6 : 18),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: leadSize * (side ? 38 : 30)),
+              child: Text(
+                'Practica entrevistes simulades amb intel·ligència artificial. '
+                'Anàlisi de veu, expressió facial i informes PDF detallats.',
+                textAlign: TextAlign.center,
+                style: appText(leadSize, 500, height: side ? 1.4 : (phone ? 1.5 : 1.6), color: muted),
+              ),
+            ),
+          ),
+        ),
+        if (!chipsLast) chips,
+        _rise(
+          2,
+          Padding(
+            padding: EdgeInsets.only(top: side ? 14 : (phone ? 26 : kS32)),
+            child: _buildActions(context),
+          ),
+        ),
+        _rise(
+          2,
+          Padding(
+            padding: EdgeInsets.only(top: side ? 0 : 10),
+            child: DefaultTextStyle.merge(
+              style: appText(14, 500, color: muted),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: kS4,
+                children: [
+                  const Text('Ja tens compte?'),
+                  AppLink('Inicia sessió', onPressed: () => context.go('/login')),
+                ],
+              ),
+            ),
+          ),
+        ),
+        _rise(
+          3,
+          Text(
+            'La demo no demana compte i no grava ni puja res.',
+            textAlign: TextAlign.center,
+            style: appText(14, 500, height: 1.55, color: muted),
+          ),
+        ),
+        if (chipsLast) chips,
+      ],
+    );
+  }
+
+  Widget _buildActions(BuildContext context) {
+    final buttons = [
+      AppButton('Comença ara', icon: AppIcons.play, onPressed: () => context.go('/login?mode=register')),
+      AppButton('Entra a la demo', kind: AppButtonKind.outline, onPressed: () => context.go('/demo/home')),
+    ];
+    return context.isTiny
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [buttons.first, const SizedBox(height: kS12), buttons.last],
+          )
+        : Wrap(alignment: WrapAlignment.center, spacing: kS12, runSpacing: kS12, children: buttons);
+  }
+
+  Widget _buildFooter(BuildContext context) {
+    final (phone, tiny) = (context.isPhone, context.isTiny);
+    return Padding(
+      padding: EdgeInsets.only(bottom: phone ? kS4 : 0),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: tiny ? WrapAlignment.spaceBetween : WrapAlignment.center,
+          spacing: tiny ? kS4 : (phone ? kS16 : 28),
+          children: [
+            FooterLink('Com funciona', focusNode: _howLink, onPressed: _openHowItWorks),
+            FooterLink('FAQ', onPressed: () => context.go('/faq')),
+            FooterLink('Política de privacitat', onPressed: () => context.go('/privacy')),
+            FooterLink(
+              'GitHub',
+              onPressed: () => launchUrl(Uri.parse('https://github.com/Entrevista-t/'), mode: LaunchMode.externalApplication),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Future<void> _openHowItWorks() async {
+    await showHowItWorks(context);
+    // A click does not give its target the focus, so closing alone would not bring it here.
+    if (mounted) _howLink.requestFocus();
+  }
+
+  /// Part of the entrance, in milliseconds from its start.
+  Animation<double> _part(int from, int length, Curve curve) => CurvedAnimation(
+        parent: _enter,
+        curve: Interval(from / _entrance.inMilliseconds, (from + length) / _entrance.inMilliseconds, curve: curve),
+      );
+
+  /// Fades in and moves up, [step] × 0.18 s after the screen opens.
+  Widget _rise(int step, Widget child) {
+    final shown = _part(step * 180, 800, const Cubic(.33, 1, .68, 1));
+    return AnimatedBuilder(
+      animation: shown,
+      builder: (_, child) => Transform.translate(offset: Offset(0, 10 * (1 - shown.value)), child: child),
+      child: FadeTransition(opacity: shown, alwaysIncludeSemantics: true, child: child),
+    );
+  }
 }
 
-// ── Metrics marquee ──────────────────────────────────────────────────────
-class _MetricsMarquee extends StatefulWidget {
-  const _MetricsMarquee();
+/// The measures in a row that runs from right to left and stops under the pointer. With reduced motion it is a
+/// plain list.
+class _Chips extends StatefulWidget {
+  const _Chips();
 
   @override
-  State<_MetricsMarquee> createState() => _MetricsMarqueeState();
+  State<_Chips> createState() => _ChipsState();
 }
 
-class _MetricsMarqueeState extends State<_MetricsMarquee>
-    with SingleTickerProviderStateMixin {
-  static const _metrics = [
-    ('🎯', 'Rellevància de resposta'),
-    ('🧠', 'Coherència del discurs'),
-    ('📊', 'Densitat d\'informació'),
-    ('🔍', 'Índex d\'especificitat'),
-    ('📚', 'Riquesa lèxica'),
-    ('💪', 'Índex de confiança'),
-    ('🗣️', 'Ritme comunicatiu'),
-    ('😊', 'Distribució emocional'),
-    ('🎭', 'Emoció dominant'),
-    ('⚖️', 'Estabilitat emocional'),
-  ];
-
-  static const _chipHPad = 14.0;
-  static const _chipGap = 12.0;
-  static const _emojiSize = 13.0;
-  static const _textSize = 12.0;
-  static const _emojiGap = 6.0;
-
-  late final AnimationController _ctrl;
+class _ChipsState extends State<_Chips> with SingleTickerProviderStateMixin {
+  late final _run = AnimationController(vsync: this, duration: const Duration(seconds: 64));
+  bool _loops = false;
+  bool _hovered = false;
 
   @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 60),
-    )..repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _loops = MotionScope.loopsOf(context);
+    _run.loop(_loops && !_hovered);
   }
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _run.dispose();
     super.dispose();
   }
 
-  List<Widget> _buildChips(BuildContext context) {
-    return _metrics.map((m) {
-      return Container(
-        margin: const EdgeInsets.only(right: _chipGap),
-        padding: const EdgeInsets.symmetric(horizontal: _chipHPad, vertical: 6),
-        decoration: BoxDecoration(
-          color: context.colors.borderSubtle.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(kRadiusFull),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(m.$1, style: const TextStyle(fontSize: _emojiSize)),
-            const SizedBox(width: _emojiGap),
-            Text(m.$2, style: TextStyle(
-              fontFamily: kFontSans,
-              fontSize: _textSize,
-              fontWeight: FontWeight.w500,
-              color: context.colors.textSecondary,
-            )),
-          ],
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        // One name for the whole group: chips outside the edges would drop out of the accessibility tree.
+        label: 'Què mesura l’informe: ${_chips.map((chip) => chip.$2).join(', ')}',
+        child: ExcludeSemantics(
+          child: MediaQuery.disableAnimationsOf(context) ? _buildList(context) : _buildMarquee(context),
         ),
       );
-    }).toList();
+
+  Widget _buildList(BuildContext context) {
+    final gap = context.isTiny ? kS6 : kS8;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 700),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: gap,
+        runSpacing: gap,
+        children: [for (final chip in _chips) _buildChip(context, chip, small: context.isTiny)],
+      ),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final chips = _buildChips(context);
+  Widget _buildMarquee(BuildContext context) {
+    final ink = context.colors.textPrimary; // only its opacity counts, in the mask
+    final clear = ink.withValues(alpha: 0);
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 500),
-      child: ClipRect(
-        child: SizedBox(
-          height: 36,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return AnimatedBuilder(
-                animation: _ctrl,
-                builder: (_, __) {
-                  return _MarqueeContent(
-                    progress: _ctrl.value,
-                    chips: chips,
-                  );
-                },
-              );
-            },
+      constraints: const BoxConstraints(maxWidth: 540),
+      child: MouseRegion(
+        onEnter: (_) => _hover(true),
+        onExit: (_) => _hover(false),
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => LinearGradient(
+            colors: [clear, ink, ink, clear],
+            stops: const [0, .09, .91, 1],
+          ).createShader(bounds),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            // The list twice, moved by half its width: the second takes the place of the first.
+            child: AnimatedBuilder(
+              animation: _run,
+              builder: (_, child) => FractionalTranslation(translation: Offset(-_run.value / 2, 0), child: child),
+              child: Row(
+                children: [
+                  for (final chip in [..._chips, ..._chips])
+                    Padding(padding: const EdgeInsets.only(right: kS12), child: _buildChip(context, chip)),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
-}
 
-class _MarqueeContent extends StatelessWidget {
-  const _MarqueeContent({
-    required this.progress,
-    required this.chips,
-  });
-
-  final double progress;
-  final List<Widget> chips;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomSingleChildLayout(
-      delegate: _MarqueeLayoutDelegate(progress),
+  Widget _buildChip(BuildContext context, (AppIcons, String) chip, {bool small = false}) {
+    final muted = context.colors.textSecondary;
+    return Container(
+      constraints: BoxConstraints(minHeight: small ? 28 : 34),
+      padding: EdgeInsets.symmetric(horizontal: small ? 10 : 15),
+      decoration: BoxDecoration(
+        color: context.colors.borderSubtle.withValues(alpha: .55),
+        borderRadius: BorderRadius.circular(kRadiusPill),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [...chips, ...chips],
+        children: [
+          if (!small) ...[AppIcon(chip.$1, size: 16, color: muted), const SizedBox(width: kS8)],
+          Text(chip.$2, style: appText(small ? 12 : 13, 500, color: muted)),
+        ],
       ),
     );
   }
-}
 
-class _MarqueeLayoutDelegate extends SingleChildLayoutDelegate {
-  _MarqueeLayoutDelegate(this.progress);
-  final double progress;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      const BoxConstraints();
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final halfWidth = childSize.width / 2;
-    return Offset(-progress * halfWidth, 0);
+  void _hover(bool on) {
+    _hovered = on;
+    _run.loop(_loops && !on);
   }
-
-  @override
-  bool shouldRelayout(_MarqueeLayoutDelegate old) =>
-      old.progress != progress;
-}
-
-// ── Data class ───────────────────────────────────────────────────────────
-class _Review {
-  final String name, text;
-  final int stars;
-  final Color color;
-  const _Review(this.name, this.text, this.stars, this.color);
 }

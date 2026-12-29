@@ -1,43 +1,49 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../main.dart' show EntrevistatApp;
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
+import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
-import '../theme/app_theme.dart' show kFontSans;
+import '../theme/app_text.dart';
+import '../theme/breakpoints.dart';
+import '../widgets/account_menu.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/app_pressable.dart';
+import '../widgets/app_shell.dart';
+import '../widgets/balanced_text.dart';
 import '../widgets/home_tutorial_overlay.dart';
-// TODO: Uncomment when recent sessions section is re-enabled
-// import '../widgets/app_section_header.dart';
-import '../widgets/dot_grid_background.dart';
-// GlassContainer currently unused after stats row redesign
-// import '../widgets/glass_container.dart';
-import '../widgets/glow_icon.dart';
-// TODO: Uncomment when recent sessions section is re-enabled
-// import '../widgets/session_tile.dart';
+import '../widgets/message_view.dart';
+import '../widgets/screen_title.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.waitForTutorial = false});
+
+  /// Adds time for the entrance when Home follows another app page.
+  final bool waitForTutorial;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with TickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> {
+
+  /// The demo stores nothing: whether its tutorial was seen lasts as long as the page.
+  static bool _demoTutorialSeen = false;
+  final bool _demo = ApiService.demo;
 
   List<InterviewCategory> _categories = [];
-  List<InterviewCategory> _filteredCategories = [];
-  List<InterviewSession> _recentSessions = [];
+  List<InterviewSession> _sessions = [];
+  Map<String, String> _samples = {};
+  String? _sampleCategoryId;
   bool _loading = true;
-  bool _canScrollLeft = false;
-  bool _canScrollRight = false;
-  bool _imagesPrecached = false;
+  bool _failed = false;
   bool _tutorialActive = false;
+  bool _tutorialOpened = false;
+  late final bool _waitForTutorial;
   final _searchController = TextEditingController();
-  final _scrollController = ScrollController();
-  late final AnimationController _entranceCtrl;
+  final _searchFocus = FocusNode();
 
   // Tutorial spotlight keys
   final _welcomeKey = GlobalKey();
@@ -45,729 +51,496 @@ class _HomeScreenState extends State<HomeScreen>
   final _gridKey = GlobalKey();
   final _profileKey = GlobalKey();
 
-  String get _greeting {
-    final hour = DateTime.now().hour;
-    final name = ApiService.userName ?? 'Usuari';
-    if (hour < 12) return 'Bon dia, $name';
-    if (hour < 20) return 'Bona tarda, $name';
-    return 'Bona nit, $name';
-  }
-
-  void _restartEntrance(int count) {
-    if (count == 0) return;
-    final totalMs = 150 * (count - 1) + 400;
-    _entranceCtrl.duration =
-        Duration(milliseconds: totalMs.clamp(400, 2000));
-    _entranceCtrl.forward(from: 0);
-  }
-
   @override
   void initState() {
     super.initState();
-    _entranceCtrl = AnimationController(vsync: this);
-    _scrollController.addListener(_updateScrollArrows);
+    _waitForTutorial = widget.waitForTutorial;
     _load();
-    _searchController.addListener(_filterCategories);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_imagesPrecached) {
-      _imagesPrecached = true;
-      precacheImage(
-        const AssetImage('assets/images/logo_entrevistat.png'), context);
-    }
   }
 
   @override
   void dispose() {
-    _entranceCtrl.dispose();
     _searchController.dispose();
-    _scrollController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
-  /// Strips diacritics for accent-insensitive search.
-  static String _removeDiacritics(String s) {
-    const withDiacritics =    'àáâãäåèéêëìíîïòóôõöùúûüýÿñçÀÁÂÃÄÅÈÉÊËÌÍÎÏÒÓÔÕÖÙÚÛÜÝŸÑÇ';
-    const withoutDiacritics = 'aaaaaaeeeeiiiioooooouuuuyynçAAAAAAEEEEIIIIOOOOOUUUUYYNC';
-    return s.split('').map((c) {
-      final i = withDiacritics.indexOf(c);
-      return i >= 0 ? withoutDiacritics[i] : c;
-    }).join();
-  }
-
-  void _filterCategories() {
-    final q = _removeDiacritics(_searchController.text.toLowerCase().trim());
-    final previous = _filteredCategories;
-    List<InterviewCategory> updated;
-    if (q.isEmpty) {
-      updated = _allCats;
-    } else {
-      updated = _allCats
-          .where((c) =>
-              _removeDiacritics(c.name.toLowerCase()).contains(q))
-          .toList();
-    }
-    if (updated.length == previous.length &&
-        identical(updated, previous) == false &&
-        q.isEmpty &&
-        _searchController.text.isEmpty) {
-      return;
-    }
-    final changed = updated.length != previous.length ||
-        !_listsEqual(updated, previous);
-    setState(() {
-      _filteredCategories = updated;
-    });
-    if (changed) {
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(0);
-      }
-      _restartEntrance(_filteredCategories.length);
-    }
-  }
-
-  static bool _listsEqual(
-      List<InterviewCategory> a, List<InterviewCategory> b) {
-    if (a.length != b.length) return false;
-    for (int i = 0; i < a.length; i++) {
-      if (a[i].id != b[i].id) return false;
-    }
-    return true;
-  }
-
-  void _updateScrollArrows() {
-    if (!_scrollController.hasClients) return;
-    final pos = _scrollController.position;
-    final left = pos.pixels > pos.minScrollExtent + 1;
-    final right = pos.pixels < pos.maxScrollExtent - 1;
-    if (left != _canScrollLeft || right != _canScrollRight) {
-      setState(() {
-        _canScrollLeft = left;
-        _canScrollRight = right;
-      });
-    }
-  }
-
-  List<InterviewCategory> get _allCats =>
-      _categories.isEmpty ? InterviewCategory.defaults() : _categories;
-
-  Future<void> _load() async {
-    setState(() { _loading = true; });
-    try {
-      final cats = await ApiService.getCategories();
-      final sessions = await ApiService.getRecentSessions();
-      setState(() { _categories = cats; _recentSessions = sessions; });
-    } catch (_) {
-      setState(() { _categories = InterviewCategory.defaults(); });
-    } finally {
-      setState(() {
-        _filteredCategories = _allCats;
-        _loading = false;
-      });
-      _restartEntrance(_filteredCategories.length);
-      _checkOnboarding();
-    }
-  }
-
   Future<void> _checkOnboarding() async {
-    final prefs = await SharedPreferences.getInstance();
-    final shown = prefs.getBool('home_onboarding_shown') ?? false;
-    if (!shown && mounted) {
-      // Wait for entrance animation to finish so targets are laid out
+    if (_categories.isEmpty) return;
+    final seen = _demo
+        ? _demoTutorialSeen
+        : (await SharedPreferences.getInstance()).getBool('home_onboarding_shown') ?? false;
+    if (seen || !mounted) return;
+
+    if (_waitForTutorial && !MediaQuery.disableAnimationsOf(context)) {
       await Future.delayed(const Duration(milliseconds: 600));
-      if (!mounted) return;
-      await _showTutorial();
-      await prefs.setBool('home_onboarding_shown', true);
+    } else {
+      await WidgetsBinding.instance.endOfFrame;
     }
+    if (!mounted || ModalRoute.isCurrentOf(context) != true || _found.isEmpty || _tutorialOpened) return;
+    await _showTutorial();
   }
 
   Future<void> _showTutorial() async {
     if (_tutorialActive) return;
     _tutorialActive = true;
+    _tutorialOpened = true;
     final steps = [
       TutorialStep(
-        title: 'Benvingut/da!',
-        description:
-            'Aquesta és la teva pàgina principal. Des d\'aquí pots accedir '
-            'a totes les funcionalitats d\'Entrevista\'t.',
+        title: 'Et donem la benvinguda',
+        description: 'Aquesta és la teva pàgina principal. Des d’aquí arribes a tot.',
         targetKey: _welcomeKey,
-        icon: Icons.waving_hand_rounded,
-        accentColor: const Color(0xFF3B82F6),
+        icon: AppIcons.talk,
       ),
       TutorialStep(
         title: 'Cerca categories',
-        description:
-            'Utilitza el cercador per trobar ràpidament la categoria '
-            'professional que necessites.',
+        description: 'Escriu al cercador per trobar la categoria professional que necessites.',
         targetKey: _searchKey,
-        icon: Icons.search_rounded,
-        accentColor: const Color(0xFF14B8A6),
+        icon: AppIcons.search,
       ),
       TutorialStep(
-        title: 'Escull una categoria',
-        description:
-            'Selecciona una categoria per començar una entrevista simulada. '
-            'La IA et farà una pregunta aleatòria del sector escollit.',
+        title: 'Tria una categoria',
+        description: 'Quan en triïs una comença l’entrevista, amb una pregunta a l’atzar d’aquell sector.',
         targetKey: _gridKey,
-        icon: Icons.category_rounded,
-        accentColor: const Color(0xFFF59E0B),
+        icon: AppIcons.work,
       ),
       TutorialStep(
         title: 'El teu perfil',
-        description:
-            'Accedeix al teu perfil per veure l\'historial d\'entrevistes, '
-            'els resultats i gestionar el teu compte.',
+        description: 'Hi trobes l’historial d’entrevistes, els resultats i la gestió del compte.',
         targetKey: _profileKey,
-        icon: Icons.person_rounded,
-        accentColor: const Color(0xFF8B5CF6),
+        icon: AppIcons.user,
+        circular: true,
       ),
     ];
-    await startHomeTutorial(context, steps);
-    _tutorialActive = false;
-  }
-
-  double get _averageScore {
-    final completed = _recentSessions.where((s) => s.overallScore != null).toList();
-    if (completed.isEmpty) return 0;
-    return completed.map((s) => s.overallScore!).reduce((a, b) => a + b) / completed.length;
+    try {
+      await startHomeTutorial(context, steps);
+      if (_demo) {
+        _demoTutorialSeen = true;
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getBool('home_onboarding_shown') != true) {
+          await prefs.setBool('home_onboarding_shown', true);
+        }
+      }
+    } finally {
+      _tutorialActive = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.colors.bgBase,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        leading: LayoutBuilder(
-          builder: (context, constraints) {
-            final isMobile = MediaQuery.of(context).size.width < 600;
-            if (isMobile) {
-              return Padding(
-                padding: const EdgeInsets.only(left: kS12),
-                child: _ThemeToggleButton(),
-              );
-            }
-            return const SizedBox(width: 48);
-          },
-        ),
-        title: Center(
-          child: GestureDetector(
-            onTap: () => context.go('/landing'),
-            child: Image.asset(
-              'assets/images/logo_entrevistat.png',
-              width: 28, height: 28,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => Icon(
-                Icons.play_circle_filled,
-                size: 28,
-                color: kAccent,
-              ),
-            ),
-          ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.help_outline_rounded),
-            tooltip: 'Tutorial',
-            onPressed: _showTutorial,
-          ),
-          Padding(
-            key: _profileKey,
-            padding: const EdgeInsets.only(right: kS12),
-            child: _ProfileMenuButton(
-              onProfile: () => context.go('/profile'),
-              onEdit: () => context.go('/profile/edit'),
-              onLogout: () {
-                ApiService.logout().then((_) {
-                  if (context.mounted) context.go('/login');
-                });
-              },
-            ),
-          ),
-        ],
-      ),
-      body: DotGridBackground(
-        showGlows: true,
-        child: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              color: kAccent,
-              backgroundColor: context.colors.bgSurface,
-              onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: kS16),
+    final found = _found;
+    return AppShell(
+      title: 'Inici',
+      trailing: [
+        // The tutorial points at the categories: not offered while there are none to point at.
+        if (!_loading && !_failed && found.isNotEmpty)
+          AppIconButton(AppIcons.help, label: 'Com funciona?', onPressed: _showTutorial),
+        KeyedSubtree(key: _profileKey, child: AccountMenu(demo: _demo)),
+      ],
+      body: _failed ? _buildError() : _buildContent(context, found),
+    );
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final home = await ApiService.getHome();
+      if (!mounted) return;
+      setState(() {
+        _categories = home.categories;
+        _sessions = home.sessions;
+        _samples = home.samples;
+        _loading = false;
+      });
+      _checkOnboarding();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  /// The categories whose name holds what was typed.
+  List<InterviewCategory> get _found {
+    final query = plainText(_searchController.text).trim();
+    return [
+      for (final category in _categories)
+        if (plainText(category.name).contains(query)) category,
+    ];
+  }
+
+  String get _greeting {
+    final hour = DateTime.now().hour;
+    final greeting = hour < 12 ? 'Bon dia' : (hour < 20 ? 'Bona tarda' : 'Bona nit');
+    // The demo has no visitor to name, even when one is signed in.
+    final name = _demo ? '' : (ApiService.userName ?? '').trim().split(' ').first;
+    return name.isEmpty ? greeting : '$greeting, $name';
+  }
+
+  Widget _buildError() => MessageView(
+        icon: AppIcons.warn,
+        alert: true,
+        title: 'No s’han pogut carregar les categories',
+        body: 'Comprova la connexió. Les sessions anteriors no s’han perdut.',
+        actions: [AppButton('Torna-ho a provar', onPressed: _load)],
+      );
+
+  Widget _buildContent(BuildContext context, List<InterviewCategory> found) {
+    final phone = context.isPhone;
+    if (context.isSide) {
+      // A phone on its side: title and search left of the categories. Two equal parts above and below keep search
+      // and figures in the middle, with the title over them.
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 5,
+              child: Column(
                 children: [
-                  // ── Welcome text (centered) ─────────────────────────
-                  Padding(
-                    key: _welcomeKey,
-                    padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-                    child: Column(children: [
-                      Text(
-                        _greeting,
-                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontFamily: kFontSans,
-                          fontWeight: FontWeight.w600,
-                          fontStyle: FontStyle.normal,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: kS4),
-                      Text(
-                        'Escull una categoria per començar una entrevista.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontFamily: kFontSans,
-                          fontWeight: FontWeight.w500,
-                          fontStyle: FontStyle.normal,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ]),
-                  ),
-
-                  const SizedBox(height: kS16),
-
-                  // ── Search bar (centered, discrete) ─────────────────
-                  Center(
-                    child: ConstrainedBox(
-                      key: _searchKey,
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-                        child: TextField(
-                          controller: _searchController,
-                          decoration: InputDecoration(
-                            hintText: 'Cercar categoria...',
-                            prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                            filled: true,
-                            fillColor: context.colors.bgSurface,
-                            contentPadding: const EdgeInsets.symmetric(vertical: kS12),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(kRadiusMd),
-                              borderSide: BorderSide(color: context.colors.borderSubtle),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(kRadiusMd),
-                              borderSide: const BorderSide(color: kAccent, width: 1.5),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: kS16),
-
-                  // ── Stats row (above grid) ─────────────────────────
-                  if (_recentSessions.isNotEmpty) ...[
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 420),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-                          child: _buildStatsRow(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: kS16),
-                  ],
-
-                  // ── Category cards (responsive mosaic grid) ──────────
-                  KeyedSubtree(key: _gridKey, child: _buildCategoryGrid()),
-
-                  const SizedBox(height: kS16),
-
-                  // TODO: Uncomment when ready to show recent sessions
-                  // ── Recent sessions ─────────────────────────────────
-                  // if (_recentSessions.isNotEmpty) ...[
-                  //   Padding(
-                  //     padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-                  //     child: AppSectionHeader(
-                  //       title: 'Sessions recents',
-                  //       trailing: Text(
-                  //         'Veure totes',
-                  //         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  //           color: kAccent, fontWeight: FontWeight.w600,
-                  //         ),
-                  //       ),
-                  //     ),
-                  //   ),
-                  //   const SizedBox(height: kS12),
-                  //   Padding(
-                  //     padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-                  //     child: Column(
-                  //       children: _recentSessions.map((s) => SessionTile(
-                  //         session: s,
-                  //         onTap: () => context.go('/results/${s.id}'),
-                  //       )).toList(),
-                  //     ),
-                  //   ),
-                  // ],
+                  Expanded(child: Align(alignment: Alignment.bottomCenter, child: _buildWelcome(context))),
                   const SizedBox(height: kS12),
+                  _buildSearch(context),
+                  const SizedBox(height: 2),
+                  _buildFigures(context),
+                  Expanded(child: Align(alignment: Alignment.topCenter, child: _buildSample(context, found))),
                 ],
               ),
             ),
+            const SizedBox(width: 28),
+            Expanded(flex: 8, child: Center(child: _buildCategories(context, found))),
+          ],
+        ),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 780),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildWelcome(context),
+          SizedBox(height: context.isTiny ? 10 : (phone ? 14 : kS20)),
+          _buildSearch(context),
+          SizedBox(height: phone ? kS4 : kS8),
+          _buildFigures(context),
+          SizedBox(height: phone ? kS4 : 18),
+          _buildCategories(context, found),
+          _buildSample(context, found),
+        ],
       ),
     );
   }
 
-  // ── Category grid (2 rows, horizontal column-snap scroll) ─────────────────
-  Widget _buildCategoryGrid() {
-    final cats = _filteredCategories;
-    if (cats.isEmpty) {
+  Widget _buildWelcome(BuildContext context) {
+    final side = context.isSide;
+    final size = side || context.isPhone ? 28.0 : 34.0;
+    return Column(
+      key: _welcomeKey,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ScreenTitle(
+          _greeting,
+          style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, letterSpacing: size * -.015),
+        ),
+        SizedBox(height: side ? 2 : kS6),
+        Text(
+          'Tria una categoria per començar una entrevista.',
+          textAlign: TextAlign.center,
+          style: appText(side || context.isTiny ? 15 : 16, 500, height: 1.55, color: context.colors.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSearch(BuildContext context) => ConstrainedBox(
+        key: _searchKey,
+        constraints: BoxConstraints(maxWidth: context.isSide ? double.infinity : 420),
+        child: _SearchField(
+          controller: _searchController,
+          focusNode: _searchFocus,
+          enabled: !_loading,
+          onChanged: (_) => setState(() => _sampleCategoryId = null),
+        ),
+      );
+
+  /// One line about the sessions so far. It keeps its height when there is nothing to say.
+  Widget _buildFigures(BuildContext context) {
+    final c = context.colors;
+    final phone = context.isPhone;
+    final small = phone || context.isSide;
+    final analysed = _sessions.where((s) => s.overallScore != null).length;
+    final mean = meanScore(_sessions);
+    final inProgress = _sessions.any((s) => s.isProcessing || s.isPending);
+    final numberStyle = appText(small ? 14 : 15, 600, color: c.textPrimary)
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()]);
+    final history = AppLink('Mostra l’historial', onPressed: () => context.goApp('/profile?tab=informes'));
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kTapTarget),
+      child: DefaultTextStyle.merge(
+        style: appText(small ? 14 : 15, 500, color: c.textSecondary),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          runAlignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: phone ? kS12 : 18,
+          children: [
+            if (_loading)
+              Semantics(liveRegion: true, child: const Text('Carregant les categories…'))
+            else if (_sessions.isEmpty)
+              const Text('Encara no has fet cap entrevista. És una sola pregunta.')
+            else if (analysed > 0 && mean != null) ...[
+              Text.rich(TextSpan(text: 'Puntuació mitjana ', children: [TextSpan(text: '$mean', style: numberStyle)])),
+              if (!small)
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: '$analysed', style: numberStyle),
+                  TextSpan(text: analysed == 1 ? ' sessió amb informe' : ' sessions amb informe'),
+                ])),
+              history,
+            ] else if (inProgress) ...[
+              const Text('La primera resposta s’està analitzant.'),
+              history,
+            ] else
+              history,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSample(BuildContext context, List<InterviewCategory> found) {
+    if (_loading || found.isEmpty) return const SizedBox.shrink();
+    InterviewCategory? picked;
+    InterviewCategory? general;
+    InterviewCategory? first;
+    for (final category in found) {
+      if (!_samples.containsKey(category.id)) continue;
+      first ??= category;
+      if (category.name.endsWith('General')) general ??= category;
+      if (category.id == _sampleCategoryId) picked = category;
+    }
+    picked ??= general ?? first;
+    if (picked == null) return const SizedBox.shrink();
+    final side = context.isSide;
+    final phone = context.isPhone;
+    final size = side ? 13.0 : 14.0;
+    return Padding(
+      padding: EdgeInsets.only(top: side ? kS4 : (phone ? 10 : 14)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 780,
+          // Keep the line's height on narrow and sideways screens so hovering cards does not shift content.
+          minHeight: side ? size * 4.35 : (phone ? size * 2.9 : 0),
+        ),
+        child: BalancedText(
+          '${picked.name}, per exemple: «${_samples[picked.id]}»',
+          textAlign: TextAlign.center,
+          style: appText(size, 500, height: 1.45, color: context.colors.textSecondary),
+        ),
+      ),
+    );
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _sampleCategoryId = null;
+    setState(() {});
+    _searchFocus.requestFocus();
+  }
+
+  Widget _buildCategories(BuildContext context, List<InterviewCategory> found) {
+    final columns = context.isSide ? 2 : (context.isPhone ? 1 : 3);
+    final gap = context.isSide ? kS8 : (context.isPhone ? kS6 : kS16);
+    if (_loading) {
+      return KeyedSubtree(
+        key: _gridKey,
+        child: ExcludeSemantics(
+          child: _Pulse(child: _buildGrid(context, columns, gap, List.generate(6, (_) => const _Skeleton()))),
+        ),
+      );
+    }
+    if (found.isEmpty && _searchController.text.isNotEmpty) {
+      final c = context.colors;
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-        child: Center(
-          child: Text(
-            'Cap categoria coincideix amb la cerca.',
-            style: Theme.of(context).textTheme.bodySmall,
+        key: _gridKey,
+        padding: EdgeInsets.only(top: context.isSide ? 0 : 40),
+        child: Semantics(
+          container: true,
+          liveRegion: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              BalancedText(
+                'Cap categoria coincideix amb «${_searchController.text.trim()}»',
+                style: Theme.of(context).textTheme.headlineSmall!,
+              ),
+              const SizedBox(height: kS6),
+              Text(
+                'Prova una paraula més curta o esborra la cerca.',
+                textAlign: TextAlign.center,
+                style: appText(16, 500, height: 1.55, color: c.textSecondary),
+              ),
+              const SizedBox(height: kS20),
+              AppButton('Esborra la cerca', kind: AppButtonKind.outline, onPressed: _clearSearch),
+            ],
           ),
         ),
       );
     }
-
-    final totalMs = (150 * (cats.length - 1) + 400).clamp(400, 2000);
-    // Per-item stagger scales with clamped duration so every item
-    // reaches full opacity when the animation completes.
-    final stagger = cats.length <= 1 ? 0.0 : (totalMs - 400) / (cats.length - 1);
-    const rows = 2;
-    const spacing = kS16;
-    const hoverOverflow = 6.0;
-    const arrowWidth = 36.0;
-
-    final colCount = (cats.length / rows).ceil();
-
-    return AnimatedBuilder(
-      animation: _entranceCtrl,
-      builder: (context, _) {
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final screenWidth = constraints.maxWidth;
-
-            // Responsive: 2 columns on mobile, 4 on desktop.
-            final visibleCols = screenWidth < 600 ? 2 : 4;
-            final showArrows = colCount > visibleCols && screenWidth >= 600;
-
-            // Available space for the grid area (between arrows).
-            final arrowSpace = showArrows ? arrowWidth * 2 : 0.0;
-            final maxGridContent = 720.0;
-            final availableForGrid =
-                (screenWidth - 2 * kPagePadding - arrowSpace)
-                    .clamp(0.0, maxGridContent);
-
-            // Card width so that visibleCols columns fit exactly in
-            // the available space (gridWidth == availableForGrid).
-            final cardWidth = availableForGrid / visibleCols - spacing;
-            final cardHeight = cardWidth * 1.15;
-            final columnExtent = cardWidth + spacing;
-
-            // gridWidth == visibleCols * columnExtent == availableForGrid.
-            final gridWidth = availableForGrid;
-            final gridHeight =
-                cardHeight * rows + spacing + hoverOverflow * 2;
-
-            // Schedule arrow state update after layout.
-            WidgetsBinding.instance
-                .addPostFrameCallback((_) => _updateScrollArrows());
-
-            final showMobileHint =
-                !showArrows && colCount > visibleCols;
-
-            return Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: kPagePadding),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Left arrow
-                      if (showArrows)
-                        _GridArrow(
-                          icon: Icons.chevron_left_rounded,
-                          visible: _canScrollLeft,
-                          onTap: () => _scrollController.animateTo(
-                            (_scrollController.offset - columnExtent)
-                                .clamp(
-                                    _scrollController
-                                        .position.minScrollExtent,
-                                    _scrollController
-                                        .position.maxScrollExtent),
-                            duration: kDurationNormal,
-                            curve: kCurveEntrance,
-                          ),
-                        ),
-
-                      // Grid
-                      SizedBox(
-                        width: gridWidth,
-                        height: gridHeight,
-                        child: ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(context)
-                              .copyWith(scrollbars: false),
-                          child: ListView.builder(
-                            controller: _scrollController,
-                            scrollDirection: Axis.horizontal,
-                            physics: _ColumnSnapScrollPhysics(
-                                columnExtent: columnExtent,
-                                trailingGap: spacing,
-                                parent: const ClampingScrollPhysics()),
-                            padding: EdgeInsets.zero,
-                            itemCount: colCount,
-                            itemBuilder: (context, colIndex) {
-                              final isLastCol = colIndex == colCount - 1;
-                              return SizedBox(
-                                width: isLastCol ? cardWidth : columnExtent,
-                                child: Column(
-                                children: [
-                                  SizedBox(height: hoverOverflow),
-                                  ...List.generate(rows, (rowIndex) {
-                                    final catIndex =
-                                        colIndex * rows + rowIndex;
-                                    if (catIndex >= cats.length) {
-                                      return SizedBox(
-                                        width: cardWidth,
-                                        height: cardHeight,
-                                      );
-                                    }
-                                    final cat = cats[catIndex];
-                                    final desc =
-                                        cat.description ?? '';
-                                    final currentMs =
-                                        _entranceCtrl.value * totalMs;
-                                    final t = ((currentMs -
-                                                stagger * catIndex) /
-                                            400.0)
-                                        .clamp(0.0, 1.0);
-                                    final val =
-                                        kCurveEntrance.transform(t);
-
-                                    return Padding(
-                                      padding: EdgeInsets.only(
-                                        bottom: rowIndex < rows - 1
-                                            ? spacing
-                                            : 0,
-                                      ),
-                                      child: Opacity(
-                                        opacity: val,
-                                        child: Transform.translate(
-                                          offset: Offset(
-                                              0, 12.0 * (1.0 - val)),
-                                          child: SizedBox(
-                                            width: cardWidth,
-                                            height: cardHeight,
-                                            child: _CategoryCard(
-                                              category: cat,
-                                              description: desc,
-                                              onTap: () => context.go(
-                                                '/interview/${cat.id}?name=${Uri.encodeComponent(cat.name)}',
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }),
-                                ],
-                              ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-
-                      // Right arrow
-                      if (showArrows)
-                        _GridArrow(
-                          icon: Icons.chevron_right_rounded,
-                          visible: _canScrollRight,
-                          onTap: () => _scrollController.animateTo(
-                            (_scrollController.offset + columnExtent)
-                                .clamp(
-                                    _scrollController
-                                        .position.minScrollExtent,
-                                    _scrollController
-                                        .position.maxScrollExtent),
-                            duration: kDurationNormal,
-                            curve: kCurveEntrance,
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (showMobileHint)
-                    Padding(
-                      padding: const EdgeInsets.only(top: kS8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.swipe_rounded,
-                              size: 14,
-                              color: context.colors.textTertiary),
-                          const SizedBox(width: kS4),
-                          Text(
-                            'Llisca per veure més categories',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(
-                                  fontSize: 12,
-                                  color: context.colors.textTertiary,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildStatsRow() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            kAccent.withValues(alpha: 0.08),
-            kAccent.withValues(alpha: 0.02),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(kRadiusLg),
-        border: Border.all(color: kAccent.withValues(alpha: 0.2)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: kS16, vertical: kS16),
-      child: Row(children: [
-        const GlowIcon(
-          icon: Icons.bar_chart_rounded,
-          size: 36,
-          iconSize: 20,
-        ),
-        const SizedBox(width: kS12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Puntuació Mitjana',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: context.colors.textSecondary,
-                  )),
-              const SizedBox(height: kS4),
-              Text('${_averageScore.toInt()}%',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: kAccent, fontWeight: FontWeight.bold,
-                  )),
-            ],
+    return KeyedSubtree(
+      key: _gridKey,
+      child: _buildGrid(context, columns, gap, [
+        for (final category in found)
+          _CategoryCard(
+            key: ValueKey(category.id),
+            category: category,
+            best: bestScore(_sessions, category.name),
+            onSample: () {
+              if (_sampleCategoryId != category.id) setState(() => _sampleCategoryId = category.id);
+            },
+            onPressed: () => context.goApp('/interview/${category.id}?name=${Uri.encodeComponent(category.name)}'),
           ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text('${_recentSessions.length} sessions',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: context.colors.textSecondary,
-                )),
-            const SizedBox(height: kS4),
-            GestureDetector(
-              onTap: () => context.go('/profile'),
-              child: Text('Veure historial',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: kAccent, fontWeight: FontWeight.w600,
-                  )),
-            ),
-          ],
-        ),
       ]),
     );
   }
 
+  /// Rows of equal columns. The cards of a row share its height; on its side all rows do.
+  Widget _buildGrid(BuildContext context, int columns, double gap, List<Widget> cards) {
+    final even = context.isSide;
+    final grid = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var first = 0; first < cards.length; first += columns) ...[
+          if (first > 0) SizedBox(height: gap),
+          () {
+            final row = Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = first; i < first + columns; i++) ...[
+                  if (i > first) SizedBox(width: gap),
+                  Expanded(child: i < cards.length ? cards[i] : const SizedBox()),
+                ],
+              ],
+            );
+            return even ? Expanded(child: row) : IntrinsicHeight(child: row);
+          }(),
+        ],
+      ],
+    );
+    return even ? IntrinsicHeight(child: grid) : grid;
+  }
+
 }
 
-// ── Category mosaic tile with hover effect ──────────────────────────────────
-class _CategoryCard extends StatefulWidget {
-  final InterviewCategory category;
-  final String description;
-  final VoidCallback onTap;
+// ── Search field ────────────────────────────────────────────────────────────
 
-  const _CategoryCard({
-    required this.category,
-    required this.description,
-    required this.onTap,
+/// A field with an icon and no visible label, which `AppField` does not offer.
+class _SearchField extends StatefulWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  const _SearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.enabled,
+    required this.onChanged,
   });
 
   @override
-  State<_CategoryCard> createState() => _CategoryCardState();
+  State<_SearchField> createState() => _SearchFieldState();
 }
 
-class _CategoryCardState extends State<_CategoryCard> {
-  bool _hovering = false;
+class _SearchFieldState extends State<_SearchField> {
+  static const _label = 'Cerca una categoria';
+
+  bool _hovered = false;
+
+  void _onFocus() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(_SearchField old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) {
+      old.focusNode.removeListener(_onFocus);
+      widget.focusNode.addListener(_onFocus);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_onFocus);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
+    final c = context.colors;
+    final radius = BorderRadius.circular(kRadiusMd);
+    return CustomPaint(
+      foregroundPainter: widget.focusNode.hasFocus ? FocusRing(c.accent, radius) : null,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
         child: AnimatedContainer(
-          duration: kDurationFast,
-          curve: kCurveHover,
-          padding: const EdgeInsets.symmetric(vertical: kS20, horizontal: kS12),
-          transform: _hovering
-              ? (Matrix4.identity()..scale(1.02))
-              : Matrix4.identity(),
-          transformAlignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: colors.bgElevated,
-            borderRadius: BorderRadius.circular(kRadiusLg),
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
+          curve: Curves.ease,
+          constraints: const BoxConstraints(minHeight: kInputHeight),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: c.bgElevated, borderRadius: radius),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: radius,
             border: Border.all(
-              color: _hovering
-                  ? kAccent.withValues(alpha: 0.25)
-                  : colors.borderStrong,
+              color: _hovered && widget.enabled ? c.textPrimary : c.borderStrong,
             ),
-            boxShadow: _hovering ? kShadowMd : kShadowSm,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          child: Stack(
+            alignment: Alignment.centerLeft,
             children: [
-              GlowIcon(
-                icon: widget.category.icon,
-                size: 52,
-                iconSize: 26,
-                glow: _hovering,
-              ),
-              const SizedBox(height: kS12),
-              Text(
-                widget.category.name,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colors.textPrimary,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (widget.description.isNotEmpty) ...[
-                const SizedBox(height: kS4),
-                Text(
-                  widget.description,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontSize: 11,
-                    color: colors.textTertiary,
+              Semantics(
+                label: _label,
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: widget.focusNode,
+                  enabled: widget.enabled,
+                  onChanged: widget.onChanged,
+                  textInputAction: TextInputAction.search,
+                  style: appText(16, 500, height: 1.5, color: c.textPrimary),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.fromLTRB(45, kS12, 15, kS12),
                   ),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ],
+              ),
+              Positioned(
+                left: 15,
+                child: IgnorePointer(child: AppIcon(AppIcons.search, color: c.textSecondary)),
+              ),
+              // Not the field's hint, which a screen reader would read after the same words of its name.
+              if (widget.controller.text.isEmpty)
+                Positioned(
+                  left: 45,
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(child: Text(_label, style: appText(16, 500, color: c.textSecondary))),
+                  ),
+                ),
             ],
           ),
         ),
@@ -776,280 +549,223 @@ class _CategoryCardState extends State<_CategoryCard> {
   }
 }
 
-// ── Arrow button for category grid navigation ──────────────────────────────
-class _GridArrow extends StatelessWidget {
-  final IconData icon;
-  final bool visible;
-  final VoidCallback onTap;
+// ── Category card ───────────────────────────────────────────────────────────
 
-  const _GridArrow({
-    required this.icon,
-    required this.visible,
-    required this.onTap,
+/// The translucent card: a border, and around it a hairline and a soft shadow.
+class _Glass extends CustomPainter {
+  final AppColors colors;
+  final BorderRadius radius;
+
+  const _Glass(this.colors, this.radius);
+
+  static BoxDecoration fill(AppColors c, BorderRadius radius, {Color? color, Color? border}) => BoxDecoration(
+        color: color ?? c.glassBg,
+        border: Border.all(color: border ?? c.glassBorder),
+        borderRadius: radius,
+      );
+
+  /// Painted outside the card only: a BoxShadow would also show through the translucent fill.
+  @override
+  void paint(Canvas canvas, Size size) {
+    final card = radius.toRRect(Offset.zero & size);
+    canvas
+      ..save()
+      ..clipPath(Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect((Offset.zero & size).inflate(64))
+        ..addRRect(card))
+      ..drawRRect(
+        card.shift(const Offset(0, 8)),
+        Paint()
+          ..color = colors.shadow
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
+      )
+      ..drawRRect(card.inflate(1), Paint()..color = colors.glassHairline)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_Glass old) => old.colors != colors || old.radius != radius;
+}
+
+class _CategoryCard extends StatelessWidget {
+  final InterviewCategory category;
+  final int? best;
+  final VoidCallback onSample;
+  final VoidCallback onPressed;
+
+  const _CategoryCard({
+    super.key,
+    required this.category,
+    this.best,
+    required this.onSample,
+    required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      opacity: visible ? 1.0 : 0.3,
-      duration: kDurationFast,
-      child: MouseRegion(
-        cursor:
-            visible ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: GestureDetector(
-          onTap: visible ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: kS4),
-            child: Icon(
-              icon,
-              size: 28,
-              color: context.colors.textSecondary,
-            ),
+    final c = context.colors;
+    final phone = context.isPhone;
+    final side = context.isSide;
+    final row = phone || side;
+    final radius = BorderRadius.circular(side ? kRadius18 : (phone ? kRadiusXl : kRadiusGlass));
+    final tile = side ? 32.0 : (context.isTiny ? 36.0 : (phone ? 40.0 : 48.0));
+    final name = BalancedText(
+      category.name,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      textAlign: row ? TextAlign.left : TextAlign.center,
+      style: appText(side ? 14 : (phone ? 15 : 16), 600, height: side ? 1.25 : 1.3, color: c.textPrimary),
+    );
+    final description = category.description ?? '';
+    final subSize = side ? 12.5 : (phone ? 13.0 : 14.0);
+    final subHeight = side ? 1.25 : (phone ? 1.3 : 1.35);
+    final texts = [
+      name,
+      if (description.isNotEmpty) ...[
+        if (!row) const SizedBox(height: kS4),
+        BalancedText(
+          description,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: row ? TextAlign.left : TextAlign.center,
+          style: appText(subSize, 500, height: subHeight, color: c.textSecondary),
+        ),
+      ],
+      if (best != null) ...[
+        if (!row) const SizedBox(height: kS4),
+        Text.rich(
+          TextSpan(
+            text: 'Millor puntuació: ',
+            children: [
+              TextSpan(
+                text: '$best',
+                style: const TextStyle(fontFeatures: [FontFeature.tabularFigures(), FontFeature.liningFigures()]),
+              ),
+            ],
           ),
+          textAlign: row ? TextAlign.left : TextAlign.center,
+          style: appText(subSize, 500, height: subHeight, color: c.textPrimary),
+        ),
+      ],
+    ];
+    final icon = Container(
+      width: tile,
+      height: tile,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: c.tint, borderRadius: BorderRadius.circular(kRadius14)),
+      child: AppIcon(AppIcons.forCategory(category.name), size: 24, stroke: 1.4, color: c.accent),
+    );
+    // A button, not a link: Flutter 3.27 for the web gives a link no role, and the cards would read as one text.
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (focused) onSample();
+      },
+      child: MouseRegion(
+        opaque: false,
+        onEnter: (_) => onSample(),
+        child: AppPressable(
+          onPressed: onPressed,
+          radius: radius,
+          builder: (context, states) {
+            final hover = states.contains(WidgetState.hovered);
+            final card = AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+              curve: Curves.ease,
+              constraints: BoxConstraints(minHeight: _cardHeight(context, skeleton: false)),
+              padding: side
+                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: kS6)
+                  : phone
+                      ? EdgeInsets.symmetric(horizontal: context.isTiny ? kS12 : 14, vertical: kS6)
+                      : EdgeInsets.fromLTRB(kS16, context.isShort ? 14 : kS24, kS16, kS16),
+              decoration: _Glass.fill(
+                c,
+                radius,
+                color: hover ? c.bgElevated : null,
+                border: hover ? c.mark.withValues(alpha: .45) : null,
+              ),
+              child: row
+                  ? Row(
+                      children: [
+                        icon,
+                        SizedBox(width: side ? 10 : (context.isTiny ? kS12 : 14)),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: texts,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(children: [icon, const SizedBox(height: kS12), ...texts]),
+            );
+            return CustomPaint(painter: _Glass(c, radius), child: card);
+          },
         ),
       ),
     );
   }
 }
 
-// ── AppBar theme toggle button (mobile only) ───────────────────────────────
-class _ThemeToggleButton extends StatelessWidget {
+// ── Loading ─────────────────────────────────────────────────────────────────
+
+double _cardHeight(BuildContext context, {required bool skeleton}) => context.isSide
+    ? 72
+    : context.isPhone
+        ? 58
+        : context.isShort
+            ? 140
+            : (skeleton ? 168 : 172);
+
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
-      onTap: () => EntrevistatApp.themeNotifier.toggle(),
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: kAccent.withValues(alpha: 0.08),
-        ),
-        child: Icon(
-          isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-          size: 16,
-          color: context.colors.textSecondary,
-        ),
-      ),
+    final c = context.colors;
+    final radius = BorderRadius.circular(kRadiusGlass);
+    return CustomPaint(
+      painter: _Glass(c, radius),
+      child: Container(height: _cardHeight(context, skeleton: true), decoration: _Glass.fill(c, radius)),
     );
   }
 }
 
-// ── Profile avatar with hover animation + styled popup menu ────────────────
-class _ProfileMenuButton extends StatefulWidget {
-  final VoidCallback onProfile;
-  final VoidCallback onEdit;
-  final VoidCallback onLogout;
+/// Fades its child down to half and back. It stands still with reduced motion.
+class _Pulse extends StatefulWidget {
+  final Widget child;
 
-  const _ProfileMenuButton({
-    required this.onProfile,
-    required this.onEdit,
-    required this.onLogout,
-  });
+  const _Pulse({required this.child});
 
   @override
-  State<_ProfileMenuButton> createState() => _ProfileMenuButtonState();
+  State<_Pulse> createState() => _PulseState();
 }
 
-class _ProfileMenuButtonState extends State<_ProfileMenuButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _hoverCtrl;
-  late final Animation<double> _scaleAnim;
-  bool _hovering = false;
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final _beat = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
 
   @override
-  void initState() {
-    super.initState();
-    _hoverCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 150));
-    _scaleAnim = Tween<double>(begin: 1.0, end: 1.12).animate(
-        CurvedAnimation(parent: _hoverCtrl, curve: Curves.easeOut));
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _beat.reset();
+    } else if (!_beat.isAnimating) {
+      _beat.repeat(reverse: true);
+    }
   }
 
   @override
   void dispose() {
-    _hoverCtrl.dispose();
+    _beat.dispose();
     super.dispose();
   }
 
-  void _showMenu() {
-    final button = context.findRenderObject() as RenderBox;
-    final overlay = Navigator.of(context).overlay!.context.findRenderObject() as RenderBox;
-    final position = RelativeRect.fromRect(
-      Rect.fromPoints(
-        button.localToGlobal(Offset(0, button.size.height + 8), ancestor: overlay),
-        button.localToGlobal(button.size.bottomRight(Offset.zero) + const Offset(0, 8),
-            ancestor: overlay),
-      ),
-      Offset.zero & overlay.size,
-    );
-
-    showMenu<String>(
-      context: context,
-      position: position,
-      elevation: 12,
-      shadowColor: Colors.black.withValues(alpha: 0.5),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(kRadiusMd),
-        side: BorderSide(color: context.colors.borderSubtle),
-      ),
-      color: context.colors.bgSurface,
-      constraints: const BoxConstraints(minWidth: 200),
-      items: [
-        _menuItem(Icons.person_outline_rounded, 'Perfil', 'profile'),
-        _menuItem(Icons.edit_outlined, 'Editar perfil', 'edit'),
-        const PopupMenuDivider(height: 1),
-        _menuItem(Icons.logout_rounded, 'Tancar sessió', 'logout',
-            color: kErrorRed),
-      ],
-    ).then((value) {
-      if (value == null) return;
-      switch (value) {
-        case 'profile':
-          widget.onProfile();
-        case 'edit':
-          widget.onEdit();
-        case 'logout':
-          widget.onLogout();
-      }
-    });
-  }
-
-  PopupMenuEntry<String> _menuItem(IconData icon, String label, String value,
-      {Color? color}) {
-    return PopupMenuItem<String>(
-      value: value,
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color ?? context.colors.textSecondary),
-          const SizedBox(width: kS12),
-          Text(label,
-              style: TextStyle(
-                  color: color ?? context.colors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500)),
-        ],
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) {
-        setState(() => _hovering = true);
-        _hoverCtrl.forward();
-      },
-      onExit: (_) {
-        setState(() => _hovering = false);
-        _hoverCtrl.reverse();
-      },
-      child: GestureDetector(
-        onTap: _showMenu,
-        child: ScaleTransition(
-          scale: _scaleAnim,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: _hovering
-                  ? kAccent.withValues(alpha: 0.12)
-                  : kAccent.withValues(alpha: 0.08),
-              boxShadow: _hovering
-                  ? [
-                      BoxShadow(
-                        color: kAccent.withValues(alpha: 0.15),
-                        blurRadius: 12,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : [],
-            ),
-            child: const CircleAvatar(
-              radius: 17,
-              backgroundColor: Colors.transparent,
-              child: _ProfileAvatar(),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Small avatar that shows the user's profile picture if available.
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar();
-
-  @override
-  Widget build(BuildContext context) {
-    final photoUrl = ApiService.userPhotoUrl;
-    if (photoUrl != null) {
-      return CircleAvatar(
-        radius: 17,
-        backgroundImage: NetworkImage('${ApiService.baseUrl}$photoUrl'),
-        backgroundColor: Colors.transparent,
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _beat.drive(Tween(begin: 1.0, end: .5).chain(CurveTween(curve: Curves.easeInOut))),
+        child: widget.child,
       );
-    }
-    return const Icon(Icons.person, color: kAccent, size: 18);
-  }
-}
-
-// ── Scroll physics that snaps to column boundaries ─────────────────────────
-class _ColumnSnapScrollPhysics extends ScrollPhysics {
-  final double columnExtent;
-  final double trailingGap;
-
-  const _ColumnSnapScrollPhysics({
-    required this.columnExtent,
-    this.trailingGap = 0,
-    super.parent,
-  });
-
-  @override
-  _ColumnSnapScrollPhysics applyTo(ScrollPhysics? ancestor) {
-    return _ColumnSnapScrollPhysics(
-      columnExtent: columnExtent,
-      trailingGap: trailingGap,
-      parent: buildParent(ancestor),
-    );
-  }
-
-  double _snapToColumn(double offset) {
-    return (offset / columnExtent).round() * columnExtent;
-  }
-
-  @override
-  Simulation? createBallisticSimulation(
-      ScrollMetrics position, double velocity) {
-    final effectiveMax = position.maxScrollExtent;
-    if ((velocity.abs() < toleranceFor(position).velocity) &&
-        (position.pixels - _snapToColumn(position.pixels)).abs() <
-            toleranceFor(position).distance) {
-      return null;
-    }
-
-    final target = _snapToColumn(
-      velocity > 0
-          ? position.pixels + columnExtent * 0.5
-          : velocity < 0
-              ? position.pixels - columnExtent * 0.5
-              : position.pixels,
-    ).clamp(position.minScrollExtent, effectiveMax);
-
-    if (target == position.pixels) return null;
-
-    return ScrollSpringSimulation(
-      spring,
-      position.pixels,
-      target,
-      velocity,
-      tolerance: toleranceFor(position),
-    );
-  }
-
-  @override
-  bool get allowImplicitScrolling => false;
 }

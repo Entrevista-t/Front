@@ -1,153 +1,88 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+
+import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_text.dart';
+import '../theme/breakpoints.dart';
+import '../widgets/account_menu.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/app_shell.dart';
+import '../widgets/score_ring.dart';
+import '../widgets/screen_title.dart';
 
-class ReportSentScreen extends StatefulWidget {
+/// Confirms that the answer was sent. The demo says that nothing was, and offers an example report.
+class ReportSentScreen extends StatelessWidget {
+  /// In the demo, the id of the example report to open.
   final String sessionId;
   const ReportSentScreen({super.key, required this.sessionId});
 
   @override
-  State<ReportSentScreen> createState() => _ReportSentScreenState();
-}
+  Widget build(BuildContext context) => AppShell(
+        title: 'Enviada',
+        leading: AppIconButton(AppIcons.back, label: 'Torna a l’inici', onPressed: () => _home(context)),
+        trailing: const [AccountMenu()],
+        body: _buildBody(context),
+      );
 
-class _ReportSentScreenState extends State<ReportSentScreen>
-    with TickerProviderStateMixin {
-  late final AnimationController _anim;
-  late final Animation<double> _scale;
-  late final AnimationController _particleCtrl;
+  void _home(BuildContext context) => context.goApp('/home');
 
-  @override
-  void initState() {
-    super.initState();
-    _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 600))
-      ..forward();
-    _scale = CurvedAnimation(parent: _anim, curve: Curves.elasticOut);
-    _particleCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..forward();
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    _particleCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: kS32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: 140, height: 140,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      AnimatedBuilder(
-                        animation: _particleCtrl,
-                        builder: (context, _) => CustomPaint(
-                          size: const Size(140, 140),
-                          painter: _ParticlePainter(
-                            progress: _particleCtrl.value,
-                            color: kScoreGood,
-                          ),
-                        ),
-                      ),
-                      ScaleTransition(
-                        scale: _scale,
-                        child: Container(
-                          width: 110, height: 110,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: kScoreGood.withValues(alpha: 0.1),
-                            border: Border.all(color: kScoreGood.withValues(alpha: 0.4), width: 2),
-                          ),
-                          child: const Icon(Icons.check_circle_outline_rounded, color: kScoreGood, size: 52),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: kS32),
-                Text(
-                  'Entrevista enviada!',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: kS16),
-                Text(
-                  "El teu vídeo s'ha enviat correctament.\nEls resultats estaran disponibles en pocs minuts\ni els rebràs per correu electrònic.",
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.6),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: kS48),
-                SizedBox(
-                  width: 220,
-                  child: ElevatedButton.icon(
-                    onPressed: () => context.go('/home'),
-                    icon: const Icon(Icons.home_rounded, size: 20),
-                    label: const Text("Tornar a l'inici"),
-                  ),
-                ),
-              ],
-            ),
+  Widget _buildBody(BuildContext context) {
+    final side = context.isSide;
+    final size = side ? 28.0 : (context.isPhone ? 30.0 : 36.0);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ScoreRing.done(),
+        SizedBox(height: side ? kS6 : 28),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: size * 20),
+          child: ScreenTitle(
+            'Entrevista enviada',
+            style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, letterSpacing: size * -.015),
           ),
         ),
-      ),
+        SizedBox(height: side ? kS6 : kS12),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: (side ? 44 : 34) * 16),
+          child: Text(
+            inDemo
+                ? 'Aquest enviament és simulat: no s’ha gravat ni pujat res. En una sessió real, els resultats '
+                    'estarien disponibles en pocs minuts i els rebries per correu electrònic.'
+                : 'El teu vídeo s’ha enviat correctament. Els resultats estaran disponibles en pocs minuts i els '
+                    'rebràs per correu electrònic.',
+            textAlign: TextAlign.center,
+            style: appText(16, 500, height: 1.55, color: context.colors.textSecondary),
+          ),
+        ),
+        SizedBox(height: side ? kS16 : kS32),
+        _buildActions(context),
+      ],
     );
   }
-}
 
-class _ParticlePainter extends CustomPainter {
-  final double progress;
-  final Color color;
-  static final List<_Particle> _particles = _generateParticles(20);
-
-  _ParticlePainter({required this.progress, required this.color});
-
-  static List<_Particle> _generateParticles(int count) {
-    final rng = Random(42);
-    return List.generate(count, (_) {
-      final angle = rng.nextDouble() * 2 * pi;
-      final speed = 0.6 + rng.nextDouble() * 0.6;
-      final size = 2.0 + rng.nextDouble() * 3.0;
-      return _Particle(angle: angle, speed: speed, size: size);
-    });
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final maxRadius = size.width / 2;
-    for (final p in _particles) {
-      final dist = maxRadius * progress * p.speed;
-      final opacity = (1.0 - progress).clamp(0.0, 1.0);
-      if (opacity <= 0) continue;
-      final paint = Paint()..color = color.withValues(alpha: opacity * 0.7);
-      final offset = Offset(
-        center.dx + cos(p.angle) * dist,
-        center.dy + sin(p.angle) * dist,
+  Widget _buildActions(BuildContext context) {
+    final actions = inDemo
+        ? [
+            AppButton('Obre un informe d’exemple', onPressed: () => context.goApp('/results/$sessionId')),
+            AppButton('Torna a l’inici', kind: AppButtonKind.text, onPressed: () => _home(context)),
+          ]
+        : [
+            AppButton('Torna a l’inici', onPressed: () => _home(context)),
+            AppButton(
+              'Mostra els informes',
+              kind: AppButtonKind.text,
+              onPressed: () => context.goApp('/profile?tab=informes'),
+            ),
+          ];
+    // On a phone each button takes the whole width.
+    if (context.isPhone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [actions[0], const SizedBox(height: kS12), actions[1]],
       );
-      canvas.drawCircle(offset, p.size * (1.0 - progress * 0.5), paint);
     }
+    return Wrap(alignment: WrapAlignment.center, spacing: kS12, runSpacing: kS12, children: actions);
   }
-
-  @override
-  bool shouldRepaint(_ParticlePainter old) => old.progress != progress;
-}
-
-class _Particle {
-  final double angle;
-  final double speed;
-  final double size;
-  const _Particle({required this.angle, required this.speed, required this.size});
 }

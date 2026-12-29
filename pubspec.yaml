@@ -30,15 +30,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
-    - assets/images/avatar_1.png
-    - assets/images/avatar_2.png
-    - assets/images/avatar_3.png
-    - assets/images/avatar_4.png
-    - assets/images/avatar_5.png
-    - assets/images/avatar_6.png
-    - assets/images/avatar_7.png
-    - assets/images/avatar_8.png
-    - assets/images/avatar_9.png
   fonts:
     - family: Gambetta
       fonts:
@@ -52,11 +43,8 @@ flutter:
           style: italic
     - family: Noto Sans
       fonts:
-        - asset: assets/fonts/Noto/NotoSans-Regular.ttf
-        - asset: assets/fonts/Noto/NotoSans-Italic.ttf
-          style: italic
-        - asset: assets/fonts/Noto/NotoSans-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/Noto/NotoSans-BoldItalic.ttf
-          weight: 700
-          style: italic
+        - asset: assets/fonts/Noto/NotoSans.ttf
+    # Flutter asks Google for this family when the app does not bring it
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Noto/NotoSans.ttf

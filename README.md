@@ -55,13 +55,13 @@
 
 ## Disclaimer
 
-This project is under active development as part of an academic initiative. Features, UI, and APIs may change without notice. The backend (FastAPI + PostgreSQL) lives in a [separate repository](https://github.com/Entrevista-t/Back) and is required for full functionality — without it, the app falls back to mock/offline data.
+This project is under active development as part of an academic initiative. Features, UI, and APIs may change without notice. The backend (FastAPI + PostgreSQL) lives in a [separate repository](https://github.com/Entrevista-t/Back) and is required for full functionality — without it, only the public demo works.
 
 ---
 
 ## About the Project
 
-**Entrevista't** is an AI-powered interview practice platform where users pick a job category, answer timed questions on camera, and receive automated feedback with scores and a downloadable PDF report.
+**Entrevista't** is an AI-powered interview practice platform where users pick a job category, answer a question on camera, and receive automated feedback with scores and a downloadable PDF report.
 
 All user-facing text is written in **Catalan (Català)**. Code, comments, and documentation are in English.
 
@@ -85,11 +85,12 @@ flowchart TD
 
 ### Key Features
 
-- 🎥 **On-camera interview simulation** — timed questions with live camera preview and multi-camera toggle
+- 🎥 **On-camera interview simulation** — one question, live camera preview and a camera switch
 - 🤖 **AI-powered evaluation** — automated scoring and personalised feedback per answer
-- 📊 **Results dashboard** — animated score circles, performance charts, and detailed breakdowns
-- 📄 **PDF reports** — downloadable report sent to the user's email
-- 🌗 **Light & dark themes** — system-aware with manual toggle
+- 📊 **Results dashboard** — total score, five tabs of detail, and the evolution over time
+- 📄 **PDF reports** — report sent to the user's email
+- 🧪 **Public demo** — `/#/demo/home`, the whole app with sample data and no account
+- 🌗 **Light & dark themes** — manual toggle, remembered
 - 🎓 **Onboarding tutorial** — 4-slide carousel guiding first-time users through the interview flow
 - ❓ **FAQ page** — 8 questions & answers in Catalan with animated accordion
 - 🔒 **Privacy policy** — GDPR-compliant, 10 sections in Catalan
@@ -97,13 +98,16 @@ flowchart TD
 
 ### Screenshots & Visual Style
 
-The app follows a **glassmorphism** design language:
-
-- Frosted-glass cards with `BackdropFilter` blur and semi-transparent backgrounds
-- Animated dot-grid backgrounds with radial glow orbs
-- Stagger-in entrance animations and floating card effects
+- Calm pages with one thing to do each, on a dot grid with two soft glows
+- Short entrance animations; everything that moves by itself can be stopped, and follows the reduced-motion setting
 - **Gambetta** (serif) for headlines, **Satoshi** (sans-serif) for body text, **Noto Sans** as fallback
 - Indigo (`#6366F1`) as the primary accent colour
+
+### Demo
+
+`/#/demo/home` runs the same screens as a real account, with sample data and a simulated recording. It sends no request to the API or any other host, never opens the camera and stores nothing.
+
+How it works: under `/demo`, `ApiService` uses `DemoClient` (`lib/services/demo_client.dart`), which answers every request from `lib/services/demo_data.dart`. Entering or leaving the demo loads the page again, so a page is always one or the other. `e2e/demo.spec.js` checks the promise in a browser.
 
 ---
 
@@ -113,51 +117,57 @@ The app follows a **glassmorphism** design language:
 
 | Screen | Route | Description |
 |--------|-------|-------------|
-| Landing | `/landing` | Hero page with animated floating testimonial cards and footer links |
-| Login / Register | `/login` | Glassmorphism auth card with sign-in ↔ sign-up toggle |
-| Dashboard | `/home` | Job categories (6 default) and past session history |
-| Interview | `/interview/:categoryId` | Camera feed, countdown timer, question flow, onboarding tutorial |
-| Results | `/results/:sessionId` | AI scores, animated charts, performance breakdown |
-| Report Sent | `/report-sent/:sessionId` | Confirmation after PDF delivery with particle animation |
-| Profile | `/profile` | User stats, session history list |
-| Edit Profile | `/profile/edit` | Name & email form |
-| FAQ | `/faq` | 8 animated accordion items in Catalan |
+| Landing | `/landing` | One page: what it is, sign in, or try the demo; labelled example cards |
+| Login / Register | `/login` | One card for signing in and creating an account |
+| Dashboard | `/home` | Search, job categories and the visitor's figures |
+| Interview | `/interview/:categoryId` | One question, camera, recording and upload, tutorial |
+| Results | `/results/:sessionId` | Total score and five tabs: summary, answer, voice, language, expression |
+| Report Sent | `/report-sent/:sessionId` | Confirmation that the answer has been sent |
+| Profile | `/profile` | Evolution, reports, preferences and account deletion |
+| Edit Profile | `/profile/edit` | Name, email and photo |
+| FAQ | `/faq` | 8 questions in Catalan |
 | Privacy Policy | `/privacy` | 10-section GDPR page in Catalan |
+
+Every screen from the dashboard on, and the FAQ and the privacy policy, also exist under `/demo`.
 
 ### Reusable Widgets
 
 | Widget | Purpose |
 |--------|---------|
-| `DotGridBackground` | Animated radial dot pattern with optional glow orbs |
-| `FloatingGlassCard` | Glassmorphism card with floating translate + rotate animation |
-| `GlassContainer` | Static frosted-glass container |
-| `FaqAccordionSection` | Expandable FAQ item with chevron rotation |
-| `OnboardingDialog` | 4-slide PageView carousel tutorial for the interview flow |
-| `HomeTutorialOverlay` | Guided spotlight overlay for the dashboard — highlights widgets with tooltip cards |
-| `AppCard` | Standard card with optional hover elevation |
-| `AppEmptyState` | Icon + message placeholder for empty views |
-| `AppSectionHeader` | Section title row with optional trailing action (also exports `AppLabel` and `AppChip`) |
-| `GlowIcon` | Tinted icon in rounded square with radial glow |
-| `ScoreBadge` | Circular animated score indicator (colour-coded) |
-| `SessionTile` | List tile for an interview session entry |
+| `AppShell` | Frame of every screen: background, header, scrolling body, footer, theme button |
+| `DotGridBackground` | Dot pattern with two soft glows |
+| `AppButton`, `AppPressable` | Buttons, and the base of everything that can be pressed (focus ring, roles) |
+| `AppField`, `Segmented`, `AppTabs`, `TabPanel` | Form field, choice of two, tabs and their card |
+| `AppDialog`, `StepDialog`, `AppToast` | Dialog, dialog with several cards, short notice |
+| `OnboardingDialog`, `HowItWorks` | The interview tutorial and the landing's explanation, both a `StepDialog` |
+| `HomeTutorialOverlay` | Four-step spotlight tour of the dashboard |
+| `MessageView` | A whole page that says one thing: errors, empty states |
+| `HelpShell` | Frame of the FAQ and the privacy policy |
+| `ScoreRing`, `ScoreChart`, `MetricRow` | Total score, evolution over time, one measured value |
+| `ScreenTitle`, `BalancedText` | Title that takes the focus when a screen opens; text with lines of even length |
+| `AppIcon` | The app's own line icons, drawn from paths |
+| `FloatingGlassCard` | Example card of the landing |
 
 ### Theme & Design System
 
-Centralised in `lib/theme/` with three files:
+Centralised in `lib/theme/`:
 
 | File | Exports | Description |
 |------|---------|-------------|
 | `app_colors.dart` | `AppColors` | `ThemeExtension` with light + dark palettes, gradients, score colours |
-| `app_spacing.dart` | `AppSpacing` | Spacing tokens, radii, shadows, durations, curves |
-| `app_theme.dart` | `AppTheme`, `ThemeNotifier` | `ThemeData` builder and `ValueNotifier` for live mode switching |
+| `app_spacing.dart` | `k…` constants | Spacing tokens, radii, shadows, durations, curves |
+| `app_text.dart` | `appText` | Text styles |
+| `app_theme.dart` | `AppTheme` | `ThemeData` builder |
+| `theme_notifier.dart` | `ThemeNotifier` | Live mode switching; the choice is remembered |
+| `breakpoints.dart`, `motion.dart` | | Screen sizes; when things may move |
 
 Access anywhere via the extension: `context.colors.bgBase`, `context.colors.textPrimary`, etc.
 
 ### Routing
 
-Routing uses **GoRouter v14** defined in `main.dart`. All route transitions use a consistent fade animation (250 ms forward, 200 ms reverse).
+Routing uses **GoRouter v14** defined in `main.dart`. All route transitions use a consistent fade animation (300 ms, none with reduced motion).
 
-A dev bypass (`kDevBypassLogin = true`) skips authentication and redirects `/` to `/landing` for UI development.
+A dev bypass (`kDevBypassLogin` in `main.dart`) skips authentication for UI development. It can only be switched on in debug builds.
 
 ### Service Architecture
 
@@ -280,11 +290,27 @@ All commands can be run via `./start.ps1` or directly:
 | 7 | Generate app icons |
 | 8 | Exit |
 
+### Browser tests
+
+`e2e/` holds Playwright tests of the web build. They answer the API themselves: no backend is needed and nothing real is called. Build with the test address, serve it with the repository's nginx files, and run them:
+
+```bash
+flutter build web --release --no-tree-shake-icons --no-web-resources-cdn --dart-define=API_URL=http://localhost:4422
+docker run -d --name entrevistat-web -p 127.0.0.1:4421:80 \
+  -v "$PWD/build/web:/usr/share/nginx/html:ro" \
+  -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+  -v "$PWD/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" \
+  nginx:alpine
+cd e2e && npm ci && npx playwright install chromium-headless-shell && npx playwright test
+```
+
 ---
 
 ## CI/CD
 
-The repository ships with a GitHub Actions workflow (`.github/workflows/deploy-prod.yml`) that automates production deployments:
+`.github/workflows/test.yml` analyzes, tests and builds every pull request and runs the browser tests on the build.
+
+`.github/workflows/deploy-prod.yml` deploys to production:
 
 1. **Trigger** — push to `main`
 2. **Build** — multi-stage Docker image with the production `API_URL` baked in
@@ -303,30 +329,36 @@ Front/
 │   │   ├── Satoshi/           # Sans-serif — body text
 │   │   └── Noto/              # Noto Sans — fallback / secondary
 │   └── images/
-│       ├── logo_entrevistat.png
-│       └── avatar_1–9.png     # User avatars
+│       └── logo_entrevistat.png
 ├── lib/
 │   ├── main.dart              # Entry point, routes, theme toggle
-│   ├── models/                # Data models (fromJson, fallback/mock)
+│   ├── models/                # Data models (fromJson)
 │   ├── screens/               # 10 routed screen widgets
-│   ├── services/              # API service (HTTP, auth, polling)
+│   ├── services/              # API service (HTTP, auth, polling), demo data, navigation
 │   ├── theme/
 │   │   ├── app_colors.dart    # Light + dark colour palettes
 │   │   ├── app_spacing.dart   # Spacing, radius, shadow tokens
-│   │   └── app_theme.dart     # ThemeData builder, ThemeNotifier
-│   └── widgets/               # 12 reusable UI components
+│   │   ├── app_text.dart      # Text styles
+│   │   ├── app_theme.dart     # ThemeData builder
+│   │   ├── breakpoints.dart   # Screen sizes
+│   │   ├── motion.dart        # When things may move
+│   │   └── theme_notifier.dart # Light / dark, remembered
+│   └── widgets/               # Reusable UI components
 ├── web/                       # Flutter web shell (index.html, manifest, icons)
-├── test/                      # Widget tests
+├── test/                      # Unit and widget tests
+├── e2e/                       # Browser tests (Playwright)
 ├── Dockerfile                 # Production (multi-stage → Nginx)
 ├── DockerfileDev              # Development (hot reload)
 ├── docker-compose-dev.yml     # Dev compose config
 ├── nginx.conf                 # Nginx SPA fallback config
+├── security-headers.conf      # Response headers
 ├── start.ps1                  # Interactive PowerShell launcher
 ├── pubspec.yaml               # Dependencies & asset declarations
 └── .github/
     ├── copilot-instructions.md
     └── workflows/
-        └── deploy-prod.yml    # CI/CD: build → GHCR → Docker Swarm deploy
+        ├── deploy-prod.yml    # CI/CD: build → GHCR → Docker Swarm deploy
+        └── test.yml           # Analyze, tests, browser tests
 ```
 
 ---
@@ -336,7 +368,7 @@ Front/
 | Variable | Where | Purpose |
 |----------|-------|---------|
 | `API_URL` | `.env` / `--dart-define` | Backend API base URL |
-| `kDevBypassLogin` | `lib/main.dart` | Skip auth for UI development (`true` / `false`) |
+| `kDevBypassLogin` | `lib/main.dart` | Skip auth for UI development (debug builds only) |
 
 The `.env` file is read by Docker Compose and `start.ps1`. For local Flutter development, pass the URL via `--dart-define=API_URL=...`.
 

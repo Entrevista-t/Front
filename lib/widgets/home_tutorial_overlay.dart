@@ -1,368 +1,307 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:math' show max, min;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
-import '../theme/app_theme.dart' show kFontSerif, kFontSans;
+import '../theme/app_text.dart';
+import '../theme/breakpoints.dart';
+import 'app_button.dart';
+import 'app_dialog.dart';
+import 'app_icons.dart';
+import 'balanced_text.dart';
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Tutorial step data
-// ═══════════════════════════════════════════════════════════════════════════
-
+/// One step of the home spotlight tutorial.
 class TutorialStep {
   final String title;
   final String description;
   final GlobalKey targetKey;
-  final IconData icon;
-  final Color accentColor;
+  final AppIcons icon;
+
+  /// Rounds the spotlight hole into a circle, for round icon buttons.
+  final bool circular;
 
   const TutorialStep({
     required this.title,
     required this.description,
     required this.targetKey,
     required this.icon,
-    required this.accentColor,
+    this.circular = false,
   });
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Public API
-// ═══════════════════════════════════════════════════════════════════════════
+/// Shows the four-step spotlight tutorial over the home screen.
+Future<void> startHomeTutorial(BuildContext context, List<TutorialStep> steps) => showAppDialog<void>(
+      context,
+      barrierColor: Colors.transparent,
+      child: HomeTutorialOverlay._(steps: steps),
+    );
 
-/// Starts a spotlight tutorial overlay on the current screen.
-/// Returns a Future that completes when the user finishes or skips the tutorial.
-Future<void> startHomeTutorial(BuildContext context, List<TutorialStep> steps) {
-  final completer = Completer<void>();
-  late OverlayEntry entry;
-
-  entry = OverlayEntry(
-    builder: (_) => _TutorialOverlay(
-      steps: steps,
-      onFinish: () {
-        entry.remove();
-        if (!completer.isCompleted) completer.complete();
-      },
-    ),
-  );
-
-  Overlay.of(context).insert(entry);
-  return completer.future;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Tutorial overlay widget
-// ═══════════════════════════════════════════════════════════════════════════
-
-class _TutorialOverlay extends StatefulWidget {
+class HomeTutorialOverlay extends StatefulWidget {
   final List<TutorialStep> steps;
-  final VoidCallback onFinish;
 
-  const _TutorialOverlay({required this.steps, required this.onFinish});
+  const HomeTutorialOverlay._({required this.steps});
 
   @override
-  State<_TutorialOverlay> createState() => _TutorialOverlayState();
+  State<HomeTutorialOverlay> createState() => _TutorialOverlayState();
 }
 
-class _TutorialOverlayState extends State<_TutorialOverlay>
-    with SingleTickerProviderStateMixin {
-  int _currentStep = 0;
-  late AnimationController _animCtrl;
-  late Animation<double> _fadeAnim;
+typedef _TargetGeometry = ({Rect bounds, Rect? viewport});
 
-  Rect? _targetRect;
+class _TutorialOverlayState extends State<HomeTutorialOverlay>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  final _spotlightKey = GlobalKey();
+  final _primary = FocusNode();
+
+  late final _holeCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
+  late final _cardCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
+  late final _holeAnimation = CurvedAnimation(parent: _holeCtrl, curve: const Cubic(0.65, 0, 0.35, 1));
+  late final _cardAnimation = CurvedAnimation(parent: _cardCtrl, curve: Curves.easeOut);
+  Timer? _delayTimer;
+
+  int _step = 0;
+  _TargetGeometry? _target;
+  RRect? _fromHole;
+  bool _still = false;
 
   @override
   void initState() {
     super.initState();
-    _animCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 350),
-    );
-    _fadeAnim = CurvedAnimation(parent: _animCtrl, curve: Curves.easeOut);
-    _computeTarget();
-    _animCtrl.forward();
+    WidgetsBinding.instance.addObserver(this);
+    _holeCtrl.value = 1;
+    _cardCtrl.value = 1;
+    _target = _measureTarget();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _ensureTargetVisible();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+    if (_still) {
+      _delayTimer?.cancel();
+      _holeCtrl.value = 1;
+      _cardCtrl.value = 1;
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _ensureTargetVisible();
+    });
   }
 
   @override
   void dispose() {
-    _animCtrl.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _delayTimer?.cancel();
+    _holeAnimation.dispose();
+    _cardAnimation.dispose();
+    _holeCtrl.dispose();
+    _cardCtrl.dispose();
+    _primary.dispose();
     super.dispose();
   }
 
-  void _computeTarget() {
-    final step = widget.steps[_currentStep];
-    final renderObj = step.targetKey.currentContext?.findRenderObject();
-    if (renderObj is RenderBox && renderObj.hasSize) {
-      final offset = renderObj.localToGlobal(Offset.zero);
-      _targetRect = offset & renderObj.size;
+  _TargetGeometry? _measureTarget() {
+    final obj = widget.steps[_step].targetKey.currentContext?.findRenderObject();
+    if (obj is! RenderBox || !obj.hasSize || !obj.attached) return null;
+    final RenderObject? viewport = RenderAbstractViewport.maybeOf(obj);
+    return (
+      bounds: obj.localToGlobal(Offset.zero) & obj.size,
+      viewport: viewport is RenderBox ? viewport.localToGlobal(Offset.zero) & viewport.size : null,
+    );
+  }
+
+  void _ensureTargetVisible() {
+    final targetContext = widget.steps[_step].targetKey.currentContext;
+    final target = _measureTarget();
+    final viewport = target?.viewport;
+    if (targetContext != null && target != null && viewport != null) {
+      final rect = target.bounds;
+      if (_step == 2) {
+        // Keep the first category row in view. Scrolling to fit the last row can remove the room for the coach.
+        if (rect.top < viewport.top || rect.top >= viewport.bottom) {
+          final position = Scrollable.of(targetContext).position;
+          position.jumpTo(position.minScrollExtent);
+        }
+      } else if (rect.top < viewport.top || rect.bottom > viewport.bottom) {
+        unawaited(Scrollable.ensureVisible(targetContext, alignment: rect.top < viewport.top ? 0 : 1));
+      }
+    }
+    final next = _measureTarget();
+    if (next != _target) setState(() => _target = next);
+  }
+
+  void _go(int next) {
+    final render = _spotlightKey.currentContext?.findRenderObject();
+    if (render is _RenderSpotlight) {
+      _fromHole = render.currentHole;
+    }
+    setState(() {
+      _step = next;
+      _target = _measureTarget();
+    });
+    if (_still) {
+      _delayTimer?.cancel();
+      _holeCtrl.value = 1;
+      _cardCtrl.value = 1;
     } else {
-      _targetRect = null;
-    }
-  }
-
-  void _next() {
-    if (_currentStep >= widget.steps.length - 1) {
-      _dismiss();
-      return;
-    }
-    _animCtrl.reverse().then((_) {
-      setState(() {
-        _currentStep++;
-        _computeTarget();
+      _holeCtrl.forward(from: 0);
+      _cardCtrl.value = 0;
+      _delayTimer?.cancel();
+      _delayTimer = Timer(const Duration(milliseconds: 220), () {
+        if (mounted) _cardCtrl.forward(from: 0);
       });
-      _animCtrl.forward();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _ensureTargetVisible();
+      _primary.requestFocus();
     });
-  }
-
-  void _prev() {
-    if (_currentStep <= 0) return;
-    _animCtrl.reverse().then((_) {
-      setState(() {
-        _currentStep--;
-        _computeTarget();
-      });
-      _animCtrl.forward();
-    });
-  }
-
-  void _dismiss() {
-    _animCtrl.reverse().then((_) => widget.onFinish());
   }
 
   @override
   Widget build(BuildContext context) {
-    final step = widget.steps[_currentStep];
-    final screen = MediaQuery.of(context).size;
-    final padding = MediaQuery.of(context).padding;
-    final isFirst = _currentStep == 0;
-    final isLast = _currentStep == widget.steps.length - 1;
-
-    // Expand target rect with padding for the spotlight
-    final spotlightPadding = 10.0;
-    final spotRect = _targetRect != null
-        ? Rect.fromLTRB(
-            _targetRect!.left - spotlightPadding,
-            _targetRect!.top - spotlightPadding,
-            _targetRect!.right + spotlightPadding,
-            _targetRect!.bottom + spotlightPadding,
-          )
-        : Rect.fromCenter(
-            center: Offset(screen.width / 2, screen.height / 2),
-            width: 200,
-            height: 100,
-          );
-
-    return FadeTransition(
-      opacity: _fadeAnim,
-      child: Material(
-        color: Colors.transparent,
-        child: Stack(
-          children: [
-            // ── Dark backdrop with spotlight cutout ──
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: () {}, // absorb taps
-                child: CustomPaint(
-                  painter: _SpotlightPainter(
-                    targetRect: spotRect,
-                    radius: kRadiusMd + 4,
-                  ),
-                ),
-              ),
-            ),
-
-            // ── Spotlight border pulse ──
-            Positioned.fromRect(
-              rect: spotRect,
-              child: IgnorePointer(
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(kRadiusMd + 4),
-                    border: Border.all(
-                      color: step.accentColor.withValues(alpha: 0.6),
-                      width: 2,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // ── Tooltip card ──
-            _buildTooltip(context, step, spotRect, screen, padding,
-                isFirst, isLast),
-          ],
+    final c = context.colors;
+    final step = widget.steps[_step];
+    final last = _step == widget.steps.length - 1;
+    final inset = context.isTiny
+        ? 10.0
+        : context.isPhone
+            ? 14.0
+            : kS16;
+    return SizedBox.expand(
+      child: AnimatedBuilder(
+        animation: _holeAnimation,
+        builder: (context, child) => _SpotlightFrame(
+          key: _spotlightKey,
+          target: _target,
+          padding: step.circular ? 6.0 : 10.0,
+          circular: step.circular,
+          isPhone: context.isPhone,
+          preferSide: _step == 2,
+          fromHole: _fromHole,
+          t: _holeAnimation.value,
+          scrim: c.scrim,
+          outline: c.mark.withValues(alpha: 0.6),
+          child: child!,
         ),
-      ),
-    );
-  }
-
-  Widget _buildTooltip(
-    BuildContext context,
-    TutorialStep step,
-    Rect spotRect,
-    Size screen,
-    EdgeInsets safePadding,
-    bool isFirst,
-    bool isLast,
-  ) {
-    const tooltipMaxWidth = 340.0;
-    const tooltipMargin = 16.0;
-
-    // Determine whether to place tooltip below or above the spotlight
-    final spaceBelow = screen.height - spotRect.bottom;
-    final spaceAbove = spotRect.top;
-    final placeBelow = spaceBelow > 220 || spaceBelow >= spaceAbove;
-
-    final tooltipTop = placeBelow
-        ? spotRect.bottom + 16
-        : null;
-    final tooltipBottom = placeBelow
-        ? null
-        : screen.height - spotRect.top + 16;
-
-    // Horizontal: center on the spotlight, clamp within screen
-    final spotCenterX = spotRect.center.dx;
-    var tooltipLeft =
-        (spotCenterX - tooltipMaxWidth / 2).clamp(tooltipMargin, screen.width - tooltipMaxWidth - tooltipMargin);
-
-    return Positioned(
-      top: tooltipTop,
-      bottom: tooltipBottom,
-      left: tooltipLeft,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(kRadiusGlass),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: kBlurGlass, sigmaY: kBlurGlass),
-          child: Container(
-            width: tooltipMaxWidth,
-            padding: const EdgeInsets.all(kS20),
-            decoration: BoxDecoration(
-              color: context.colors.bgElevated.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(kRadiusGlass),
-              border: Border.all(color: context.colors.borderSubtle),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x40000000),
-                  blurRadius: 30,
-                  offset: Offset(0, 12),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Step indicator + icon
-                Row(
+        child: FadeTransition(
+          opacity: _cardAnimation,
+          alwaysIncludeSemantics: true,
+          child: Semantics(
+            scopesRoute: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: step.title,
+            child: Container(
+              key: const ValueKey('tutorial-card'),
+              padding: const EdgeInsets.fromLTRB(kS20, kS20, kS20, 14),
+              decoration: BoxDecoration(
+                color: c.bgElevated,
+                borderRadius: BorderRadius.circular(kRadiusGlass),
+                border: Border.all(color: c.borderSubtle),
+                boxShadow: c.raisedShadow,
+              ),
+              // Scrolls when the window is lower than the card, as at 400 % zoom.
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: step.accentColor.withValues(alpha: 0.15),
-                      ),
-                      child: Icon(step.icon, size: 18, color: step.accentColor),
-                    ),
-                    const SizedBox(width: kS12),
-                    Expanded(
-                      child: Text(
-                        step.title,
-                        style: TextStyle(
-                          fontFamily: kFontSerif,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          color: context.colors.textPrimary,
+                    Row(
+                      children: [
+                        ExcludeSemantics(
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: c.tint),
+                            child: AppIcon(step.icon, size: kIconSize, color: c.accent),
+                          ),
                         ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: kS8, vertical: kS4),
-                      decoration: BoxDecoration(
-                        color: step.accentColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(kRadiusPill),
-                      ),
-                      child: Text(
-                        '${_currentStep + 1}/${widget.steps.length}',
-                        style: TextStyle(
-                          fontFamily: kFontSans,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: step.accentColor,
+                        const SizedBox(width: kS12),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: BalancedText(
+                              step.title,
+                              textAlign: TextAlign.left,
+                              style: Theme.of(context).textTheme.titleLarge!,
+                            ),
+                          ),
                         ),
+                        const SizedBox(width: kS12),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${_step + 1} de ${widget.steps.length}',
+                            style: appText(14, 500, height: 1.5, color: c.textSecondary).copyWith(
+                              fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      step.description,
+                      textAlign: TextAlign.left,
+                      style: appText(15, 500, height: 1.55, color: c.textSecondary),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Wrap(
+                        alignment: _step > 0 ? WrapAlignment.spaceBetween : WrapAlignment.end,
+                        spacing: kS4,
+                        runSpacing: kS4,
+                        children: [
+                          if (_step > 0)
+                            AppButton(
+                              'Anterior',
+                              kind: AppButtonKind.text,
+                              compact: true,
+                              inset: inset,
+                              onPressed: () => _go(_step - 1),
+                            ),
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: kS4,
+                            runSpacing: kS4,
+                            children: [
+                              AppButton(
+                                last ? 'Tanca' : 'Omet',
+                                kind: AppButtonKind.text,
+                                compact: true,
+                                inset: inset,
+                                muted: true,
+                                onPressed: () => Navigator.of(context).pop(),
+                              ),
+                              AppButton(
+                                last ? 'Entesos' : 'Següent',
+                                key: const ValueKey('primary'),
+                                compact: true,
+                                inset: inset,
+                                autofocus: true,
+                                focusNode: _primary,
+                                onPressed: last ? () => Navigator.of(context).pop() : () => _go(_step + 1),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-
-                const SizedBox(height: kS12),
-
-                // Description
-                Text(
-                  step.description,
-                  style: TextStyle(
-                    fontFamily: kFontSans,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: context.colors.textSecondary,
-                    height: 1.55,
-                  ),
-                ),
-
-                const SizedBox(height: kS16),
-
-                // Step dots + navigation
-                Row(
-                  children: [
-                    // Dots
-                    ...List.generate(widget.steps.length, (i) {
-                      final active = i == _currentStep;
-                      return AnimatedContainer(
-                        duration: kDurationFast,
-                        width: active ? 20 : 8,
-                        height: 8,
-                        margin: const EdgeInsets.only(right: 4),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(kRadiusFull),
-                          color: active
-                              ? step.accentColor
-                              : context.colors.borderSubtle,
-                        ),
-                      );
-                    }),
-
-                    const Spacer(),
-
-                    // Previous
-                    if (!isFirst)
-                      _TooltipButton(
-                        label: 'Anterior',
-                        onTap: _prev,
-                        secondary: true,
-                      ),
-
-                    if (!isFirst) const SizedBox(width: kS6),
-
-                    // Skip
-                    if (!isLast)
-                      _TooltipButton(
-                        label: 'Ometre',
-                        onTap: _dismiss,
-                        secondary: true,
-                      ),
-
-                    if (!isLast) const SizedBox(width: kS6),
-
-                    // Next / Done
-                    _TooltipButton(
-                      label: isLast ? 'Entesos!' : 'Següent',
-                      onTap: _next,
-                      accentColor: step.accentColor,
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -371,101 +310,220 @@ class _TutorialOverlayState extends State<_TutorialOverlay>
   }
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Spotlight painter — dark overlay with cutout hole
-// ═══════════════════════════════════════════════════════════════════════════
+class _SpotlightFrame extends SingleChildRenderObjectWidget {
+  final _TargetGeometry? target;
+  final double padding;
+  final bool circular;
+  final bool isPhone;
+  final bool preferSide;
+  final RRect? fromHole;
+  final double t;
+  final Color scrim;
+  final Color outline;
 
-class _SpotlightPainter extends CustomPainter {
-  final Rect targetRect;
-  final double radius;
-
-  _SpotlightPainter({required this.targetRect, required this.radius});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fullRect = Offset.zero & size;
-    final holePath = Path()
-      ..addRRect(RRect.fromRectAndRadius(targetRect, Radius.circular(radius)));
-    final bgPath = Path()..addRect(fullRect);
-    final combined = Path.combine(PathOperation.difference, bgPath, holePath);
-
-    canvas.drawPath(
-      combined,
-      Paint()..color = const Color(0xAA000000),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_SpotlightPainter old) =>
-      old.targetRect != targetRect || old.radius != radius;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Tooltip button
-// ═══════════════════════════════════════════════════════════════════════════
-
-class _TooltipButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  final bool secondary;
-  final Color? accentColor;
-
-  const _TooltipButton({
-    required this.label,
-    required this.onTap,
-    this.secondary = false,
-    this.accentColor,
+  const _SpotlightFrame({
+    super.key,
+    required this.target,
+    required this.padding,
+    required this.circular,
+    required this.isPhone,
+    required this.preferSide,
+    required this.fromHole,
+    required this.t,
+    required this.scrim,
+    required this.outline,
+    required super.child,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    if (secondary) {
-      return MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: kS6, vertical: kS4),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: kFontSans,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: context.colors.textTertiary,
-              ),
-            ),
-          ),
-        ),
+  RenderObject createRenderObject(BuildContext context) => _RenderSpotlight(
+        target: target,
+        padding: padding,
+        circular: circular,
+        isPhone: isPhone,
+        preferSide: preferSide,
+        fromHole: fromHole,
+        t: t,
+        scrim: scrim,
+        outline: outline,
       );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSpotlight renderObject) {
+    renderObject
+      ..target = target
+      ..padding = padding
+      ..circular = circular
+      ..isPhone = isPhone
+      ..preferSide = preferSide
+      ..fromHole = fromHole
+      ..t = t
+      ..scrim = scrim
+      ..outline = outline;
+  }
+}
+
+class _RenderSpotlight extends RenderShiftedBox {
+  _RenderSpotlight({
+    required _TargetGeometry? target,
+    required double padding,
+    required bool circular,
+    required bool isPhone,
+    required bool preferSide,
+    required RRect? fromHole,
+    required double t,
+    required Color scrim,
+    required Color outline,
+  })  : _target = target,
+        _padding = padding,
+        _circular = circular,
+        _isPhone = isPhone,
+        _preferSide = preferSide,
+        _fromHole = fromHole,
+        _t = t,
+        _scrim = scrim,
+        _outline = outline,
+        super(null);
+
+  _TargetGeometry? _target;
+  set target(_TargetGeometry? value) {
+    if (_target == value) return;
+    _target = value;
+    markNeedsLayout();
+  }
+
+  double _padding;
+  set padding(double value) {
+    if (_padding == value) return;
+    _padding = value;
+    markNeedsLayout();
+  }
+
+  bool _circular;
+  set circular(bool value) {
+    if (_circular == value) return;
+    _circular = value;
+    markNeedsLayout();
+  }
+
+  bool _isPhone;
+  set isPhone(bool value) {
+    if (_isPhone == value) return;
+    _isPhone = value;
+    markNeedsLayout();
+  }
+
+  bool _preferSide;
+  set preferSide(bool value) {
+    if (_preferSide == value) return;
+    _preferSide = value;
+    markNeedsLayout();
+  }
+
+  RRect? _fromHole;
+  set fromHole(RRect? value) {
+    if (_fromHole == value) return;
+    _fromHole = value;
+    markNeedsPaint();
+  }
+
+  double _t;
+  set t(double value) {
+    if (_t == value) return;
+    _t = value;
+    markNeedsPaint();
+  }
+
+  Color _scrim;
+  set scrim(Color value) {
+    if (_scrim == value) return;
+    _scrim = value;
+    markNeedsPaint();
+  }
+
+  Color _outline;
+  set outline(Color value) {
+    if (_outline == value) return;
+    _outline = value;
+    markNeedsPaint();
+  }
+
+  RRect _finalHole = RRect.zero;
+
+  RRect get currentHole => _fromHole == null || _t >= 1.0 ? _finalHole : RRect.lerp(_fromHole, _finalHole, _t)!;
+
+  @override
+  void performLayout() {
+    final screen = constraints.biggest;
+    final frame = (Offset.zero & screen).deflate(4);
+    final viewport = _target?.viewport;
+    final clip = viewport == null ? frame : frame.intersect(viewport);
+    final hole = _target?.bounds.inflate(_padding).intersect(clip) ?? Rect.zero;
+    final defaultWidth = min(360.0, max(0.0, screen.width - 24));
+    final defaultHeight = child!.getDryLayout(BoxConstraints.tightFor(width: defaultWidth)).height;
+
+    final top = hole.isEmpty ? screen.height / 2 : hole.top;
+    var bot = hole.isEmpty ? top : hole.bottom;
+    final lf = hole.isEmpty ? screen.width / 2 : hole.left;
+    final rt = hole.isEmpty ? lf : hole.right;
+
+    final below = bot + 14 + defaultHeight <= screen.height - 12;
+    final above = top - 14 - defaultHeight >= 12;
+    final tight = !below && !above;
+    final right = (tight || _preferSide) && rt + 16 + defaultWidth <= screen.width - 12;
+    final left = tight && !right && lf - 28 >= 280;
+    final w = left ? min(360.0, lf - 28) : defaultWidth;
+    final h = left ? child!.getDryLayout(BoxConstraints.tightFor(width: w)).height : defaultHeight;
+
+    final double cardTop;
+    if (left || right) {
+      cardTop = (top + (bot - top - h) / 2).clamp(12.0, max(12.0, screen.height - h - 12));
+    } else if (below) {
+      cardTop = bot + 14;
+    } else if (above) {
+      cardTop = top - 14 - h;
+    } else {
+      cardTop = max(12.0, screen.height - h - 12);
+      // On a narrow phone, keep the coach in the reserved lower band of the screen.
+      if (_isPhone) bot = min(bot, cardTop - 14);
     }
 
-    final bg = accentColor ?? (isDark ? const Color(0xFFF5F5F5) : context.colors.textPrimary);
-    final fg = isDark ? const Color(0xFF1A1A1A) : Colors.white;
+    final rawLeft = left ? lf - 16 - w : (right ? rt + 16 : (lf + rt - w) / 2);
+    final cardLeft = rawLeft.clamp(12.0, max(12.0, screen.width - w - 12)).toDouble();
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: kS12, vertical: kS6),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(kRadiusMd),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: kFontSans,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: fg,
-            ),
-          ),
-        ),
-      ),
+    final holeRadius = _circular ? max(rt - lf, bot - top) / 2 : kRadius18;
+    _finalHole = hole.isEmpty || bot <= top
+        ? RRect.zero
+        : RRect.fromRectAndRadius(Rect.fromLTRB(lf, top, rt, bot), Radius.circular(holeRadius));
+
+    child!.layout(
+      BoxConstraints(minWidth: w, maxWidth: w, maxHeight: max(0.0, screen.height - 24)),
+      parentUsesSize: true,
     );
+    (child!.parentData as BoxParentData).offset = Offset(cardLeft, cardTop);
+    size = screen;
+  }
+
+  @override
+  bool hitTestSelf(Offset position) => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final hole = currentHole.shift(offset);
+    final full = offset & size;
+    final bg = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(full)
+      ..addRRect(hole);
+    context.canvas
+      ..drawPath(bg, Paint()..color = _scrim)
+      ..drawRRect(
+        hole.inflate(0.75),
+        Paint()
+          ..color = _outline
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    super.paint(context, offset);
   }
 }

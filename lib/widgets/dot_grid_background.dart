@@ -1,10 +1,9 @@
-import 'dart:math' show sin, cos, pi;
-
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import '../theme/breakpoints.dart';
+import '../theme/motion.dart';
 
-/// Paints a subtle radial dot grid pattern.
-/// Optionally renders blurred glow spheres in background corners.
+/// A faint dot grid with, unless turned off, two soft glows that drift slowly behind the content.
 class DotGridBackground extends StatefulWidget {
   final Widget child;
   final bool showGlows;
@@ -21,85 +20,87 @@ class DotGridBackground extends StatefulWidget {
 
 class _DotGridBackgroundState extends State<DotGridBackground>
     with SingleTickerProviderStateMixin {
-  AnimationController? _anim;
+  /// One way across.
+  static const _sweep = 24.0;
+
+  /// How far ahead the second glow is, in seconds.
+  static const _lead = 11.0;
+
+  /// There and back.
+  late final AnimationController _drift;
 
   @override
   void initState() {
     super.initState();
-    if (widget.showGlows) {
-      _anim = AnimationController(
-        vsync: this,
-        duration: const Duration(seconds: 20),
-      )..repeat(reverse: true);
-    }
+    _drift = AnimationController(vsync: this, duration: const Duration(seconds: 48));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _drift.loop(widget.showGlows && MotionScope.loopsOf(context));
   }
 
   @override
   void dispose() {
-    _anim?.dispose();
+    _drift.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-
-    if (!widget.showGlows) {
-      return Stack(
-        children: [
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _DotGridPainter(
-                dotColor: colors.dotGridColor,
-                dotOpacity: colors.dotGridOpacity,
-              ),
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: CustomPaint(
+            painter: _DotGridPainter(
+              dotColor: colors.dotGridColor,
+              dotOpacity: colors.dotGridOpacity,
             ),
           ),
-          Positioned.fill(child: widget.child),
-        ],
-      );
-    }
-
-    return AnimatedBuilder(
-      animation: _anim!,
-      builder: (context, _) {
-        final dx = 15 * sin(_anim!.value * 2 * pi);
-        final dy = 10 * cos(_anim!.value * 2 * pi);
-
-        return Stack(
-          children: [
-            // Dot grid layer
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _DotGridPainter(
-                  dotColor: colors.dotGridColor,
-                  dotOpacity: colors.dotGridOpacity,
-                ),
-              ),
-            ),
-            // Decorative glow spheres
-            Positioned(
-              top: -100 + dy,
-              left: -80 + dx,
-              child: _GlowSphere(
-                color: colors.glowBlue,
-                size: MediaQuery.of(context).size.width * 0.4,
-              ),
-            ),
-            Positioned(
-              bottom: -100 - dy,
-              right: -80 - dx,
-              child: _GlowSphere(
-                color: colors.glowSlate,
-                size: MediaQuery.of(context).size.width * 0.4,
-              ),
-            ),
-            // Content
-            Positioned.fill(child: widget.child),
-          ],
-        );
-      },
+        ),
+        if (widget.showGlows) ..._buildGlows(context),
+        Positioned.fill(child: widget.child),
+      ],
     );
+  }
+
+  List<Widget> _buildGlows(BuildContext context) {
+    final colors = context.colors;
+    final phone = context.isPhone;
+    final width = MediaQuery.sizeOf(context).width;
+    final size = width * .64 > 520 ? width * .64 : 520.0;
+    return [
+      Positioned(
+        left: phone ? -280 : -.20 * width,
+        top: phone ? -250 : -.24 * width,
+        child: _buildGlow(colors.glowBlue, size, const [.92, .48, .14], 0),
+      ),
+      Positioned(
+        right: phone ? -290 : -.22 * width,
+        bottom: phone ? -240 : -.28 * width,
+        child: _buildGlow(colors.glowSlate, size, const [1, .52, .15], _lead),
+      ),
+    ];
+  }
+
+  Widget _buildGlow(Color color, double size, List<double> alphas, double lead) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return AnimatedBuilder(
+      animation: _drift,
+      builder: (_, child) => Transform.translate(
+        offset: still ? Offset.zero : _offsetAt(_drift.value * 2 * _sweep + lead),
+        child: child,
+      ),
+      child: _GlowSphere(color: color, size: size, alphas: alphas),
+    );
+  }
+
+  Offset _offsetAt(double seconds) {
+    final phase = seconds / _sweep % 2;
+    return Offset.lerp(const Offset(-15, -10), const Offset(18, 14),
+        Curves.easeInOut.transform(phase <= 1 ? phase : 2 - phase))!;
   }
 }
 
@@ -115,9 +116,10 @@ class _DotGridPainter extends CustomPainter {
       ..color = dotColor.withValues(alpha: dotOpacity)
       ..style = PaintingStyle.fill;
 
-    for (double x = 0; x < size.width; x += 40.0) {
-      for (double y = 0; y < size.height; y += 40.0) {
-        canvas.drawCircle(Offset(x, y), 1.0, paint);
+    for (double x = 1; x < size.width; x += 40.0) {
+      for (double y = 1; y < size.height; y += 40.0) {
+        // The design's dot is full up to 1 and fades out at 1.5.
+        canvas.drawCircle(Offset(x, y), 1.25, paint);
       }
     }
   }
@@ -131,7 +133,10 @@ class _GlowSphere extends StatelessWidget {
   final Color color;
   final double size;
 
-  const _GlowSphere({required this.color, required this.size});
+  /// Strength at the centre, at 45 % and at 75 % of the radius; the edge is clear.
+  final List<double> alphas;
+
+  const _GlowSphere({required this.color, required this.size, required this.alphas});
 
   @override
   Widget build(BuildContext context) {
@@ -141,15 +146,9 @@ class _GlowSphere extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
-          colors: [color, color.withValues(alpha: 0)],
+          colors: [for (final alpha in [...alphas, 0.0]) color.withValues(alpha: alpha)],
+          stops: const [0, .45, .75, 1],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.5),
-            blurRadius: 120,
-            spreadRadius: 40,
-          ),
-        ],
       ),
     );
   }
