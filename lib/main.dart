@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -23,6 +24,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // The web engine builds the accessibility tree only when asked.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
+  // Before anything asks the API.
+  ApiService.demo = _isDemo(Uri.tryParse(Uri.base.fragment)?.path ?? '');
   // Before the first frame, so that nothing flashes.
   await Future.wait([_themeNotifier.load(), _motionNotifier.load()]);
   runApp(const EntrevistatApp());
@@ -52,14 +55,58 @@ CustomTransitionPage<void> _fadePage(BuildContext context, GoRouterState state, 
   );
 }
 
+/// The screens that exist twice, for accounts and for the demo.
+List<GoRoute> _appRoutes(String prefix) => [
+  GoRoute(path: '$prefix/faq', pageBuilder: (context, state) => _fadePage(context, state, const FaqScreen())),
+  GoRoute(path: '$prefix/privacy', pageBuilder: (context, state) => _fadePage(context, state, const PrivacyPolicyScreen())),
+  GoRoute(path: '$prefix/home', pageBuilder: (context, state) => _fadePage(context, state, const HomeScreen())),
+  GoRoute(
+    path: '$prefix/interview/:categoryId',
+    pageBuilder: (context, state) => _fadePage(context, state, InterviewScreen(
+      categoryId: state.pathParameters['categoryId']!,
+      categoryName: state.uri.queryParameters['name'],
+    )),
+  ),
+  GoRoute(
+    path: '$prefix/results/:sessionId',
+    pageBuilder: (context, state) => _fadePage(context, state, ResultsScreen(sessionId: state.pathParameters['sessionId']!)),
+  ),
+  GoRoute(
+    path: '$prefix/report-sent/:sessionId',
+    pageBuilder: (context, state) => _fadePage(context, state, ReportSentScreen(sessionId: state.pathParameters['sessionId']!)),
+  ),
+  GoRoute(path: '$prefix/profile', pageBuilder: (context, state) => _fadePage(context, state, const ProfileScreen())),
+  GoRoute(path: '$prefix/profile/edit', pageBuilder: (context, state) => _fadePage(context, state, const EditProfileScreen())),
+];
+
+bool _isDemo(String path) => path == '/demo' || path.startsWith('/demo/');
+
+/// The document is about to go; nothing may be opened in it any more.
+bool _reloading = false;
+
+/// The demo and the real app never share a page: whatever still runs, waits or is cached ends with the document.
+Future<String?> _cross(String address) {
+  _reloading = true;
+  reloadAt(address);
+  return Completer<String?>().future; // never: the old page stays as it is until the new one replaces it
+}
+
 final _router = GoRouter(
   initialLocation: '/landing',
   debugLogDiagnostics: kDebugMode,
-  // An unknown address.
-  onException: (_, __, router) => router.go('/landing'),
+  // An unknown address stays in its mode, so that "back" does not lead to it again and again.
+  onException: (_, __, router) => router.go(ApiService.demo ? '/demo/home' : '/landing'),
   refreshListenable: ApiService.authNotifier,
   redirect: (context, state) async {
     final path = state.uri.path;
+
+    if (_reloading) {
+      reloadAt(state.uri.removeFragment().toString()); // a second "back" has cancelled the first reload
+      return Completer<String?>().future;
+    }
+    // Without the fragment: `/demo#x` would reload for ever.
+    if (_isDemo(path) != ApiService.demo) return _cross(state.uri.removeFragment().toString());
+    if (ApiService.demo) return path == '/demo' ? '/demo/home' : null;
 
     if (kDevBypassLogin) {
       if (path == '/') return '/landing';
@@ -85,8 +132,6 @@ final _router = GoRouter(
   },
   routes: [
     GoRoute(path: '/landing', pageBuilder: (context, state) => _fadePage(context, state, const LandingScreen())),
-    GoRoute(path: '/faq', pageBuilder: (context, state) => _fadePage(context, state, const FaqScreen())),
-    GoRoute(path: '/privacy', pageBuilder: (context, state) => _fadePage(context, state, const PrivacyPolicyScreen())),
     GoRoute(
       path: '/login',
       pageBuilder: (context, state) {
@@ -94,24 +139,8 @@ final _router = GoRouter(
         return _fadePage(context, state, LoginScreen(initialSignUp: mode == 'register'));
       },
     ),
-    GoRoute(path: '/home', pageBuilder: (context, state) => _fadePage(context, state, const HomeScreen())),
-    GoRoute(
-      path: '/interview/:categoryId',
-      pageBuilder: (context, state) => _fadePage(context, state, InterviewScreen(
-        categoryId: state.pathParameters['categoryId']!,
-        categoryName: state.uri.queryParameters['name'],
-      )),
-    ),
-    GoRoute(
-      path: '/results/:sessionId',
-      pageBuilder: (context, state) => _fadePage(context, state, ResultsScreen(sessionId: state.pathParameters['sessionId']!)),
-    ),
-    GoRoute(
-      path: '/report-sent/:sessionId',
-      pageBuilder: (context, state) => _fadePage(context, state, ReportSentScreen(sessionId: state.pathParameters['sessionId']!)),
-    ),
-    GoRoute(path: '/profile', pageBuilder: (context, state) => _fadePage(context, state, const ProfileScreen())),
-    GoRoute(path: '/profile/edit', pageBuilder: (context, state) => _fadePage(context, state, const EditProfileScreen())),
+    ..._appRoutes(''),
+    ..._appRoutes('/demo'),
   ],
 );
 

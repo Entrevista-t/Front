@@ -27,6 +27,24 @@ void onReducedMotionChange(void Function() callback) =>
 void setLeaveWarning(bool on) =>
     _onBeforeUnload = on ? ((_Event e) => e.preventDefault()).toJS : null;
 
+@JS('location.hash')
+external String get _hash;
+
+@JS('history.pushState')
+external void _pushState(JSAny? state, String title, String url);
+
+@JS('location.reload')
+external void _reload();
+
+/// Loads the whole page again at [address], a path of the app. After the back button, or an address typed by the
+/// visitor, the browser is already there and gets no second entry in its history.
+void reloadAt(String address) {
+  setLeaveWarning(false); // the app has asked already
+  // Unlike a new `location.hash`, this tells nobody in the old page.
+  if (_hash != '#$address') _pushState(null, '', '#$address');
+  _reload();
+}
+
 /// Whether the last input was a key. Focus shows its ring only then, as with CSS `:focus-visible`. Flutter cannot tell:
 /// on the web a click on a control reaches it as an action without a pointer.
 bool lastInputWasKey = true;

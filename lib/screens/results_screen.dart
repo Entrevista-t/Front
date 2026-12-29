@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
 import '../services/nav.dart';
@@ -187,7 +186,7 @@ class _ResultsScreenState extends State<ResultsScreen>
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/profile'),
+          onPressed: () => context.goApp('/profile'),
         ),
         title: const Text('Informe'),
         actions: const [],
@@ -212,7 +211,7 @@ class _ResultsScreenState extends State<ResultsScreen>
               _entrance(5, _buildReportsList(r)),
               const SizedBox(height: kS24),
               _entrance(6, ElevatedButton(
-                onPressed: () => context.go('/home'),
+                onPressed: () => context.goApp('/home'),
                 child: const Text('Nova simulació'),
               )),
               const SizedBox(height: kS8),

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../main.dart' show EntrevistatApp;
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
+import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart' show kFontSans;
@@ -26,6 +27,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with TickerProviderStateMixin {
+
+  /// The demo stores nothing: whether its tutorial was seen lasts as long as the page.
+  static bool _demoTutorialSeen = false;
+  final bool _demo = ApiService.demo;
 
   List<InterviewCategory> _categories = [];
   List<InterviewCategory> _filteredCategories = [];
@@ -173,14 +178,15 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _checkOnboarding() async {
-    final prefs = await SharedPreferences.getInstance();
-    final shown = prefs.getBool('home_onboarding_shown') ?? false;
+    final prefs = _demo ? null : await SharedPreferences.getInstance();
+    final shown = prefs == null ? _demoTutorialSeen : prefs.getBool('home_onboarding_shown') ?? false;
     if (!shown && mounted) {
       // Wait for entrance animation to finish so targets are laid out
       await Future.delayed(const Duration(milliseconds: 600));
       if (!mounted) return;
       await _showTutorial();
-      await prefs.setBool('home_onboarding_shown', true);
+      _demoTutorialSeen = _demo;
+      await prefs?.setBool('home_onboarding_shown', true);
     }
   }
 
@@ -278,9 +284,12 @@ class _HomeScreenState extends State<HomeScreen>
             key: _profileKey,
             padding: const EdgeInsets.only(right: kS12),
             child: _ProfileMenuButton(
-              onProfile: () => context.go('/profile'),
-              onEdit: () => context.go('/profile/edit'),
+              onProfile: () => context.goApp('/profile'),
+              onEdit: () => context.goApp('/profile/edit'),
+              demo: _demo,
               onLogout: () {
+                // The demo has no session of its own, and a real one must survive it.
+                if (_demo) return context.go('/landing');
                 ApiService.logout().then((_) {
                   if (context.mounted) context.go('/login');
                 });
@@ -400,7 +409,7 @@ class _HomeScreenState extends State<HomeScreen>
                   //     child: Column(
                   //       children: _recentSessions.map((s) => SessionTile(
                   //         session: s,
-                  //         onTap: () => context.go('/results/${s.id}'),
+                  //         onTap: () => context.goApp('/results/${s.id}'),
                   //       )).toList(),
                   //     ),
                   //   ),
@@ -562,7 +571,7 @@ class _HomeScreenState extends State<HomeScreen>
                                             child: _CategoryCard(
                                               category: cat,
                                               description: desc,
-                                              onTap: () => context.go(
+                                              onTap: () => context.goApp(
                                                 '/interview/${cat.id}?name=${Uri.encodeComponent(cat.name)}',
                                               ),
                                             ),
@@ -674,7 +683,7 @@ class _HomeScreenState extends State<HomeScreen>
                 )),
             const SizedBox(height: kS4),
             GestureDetector(
-              onTap: () => context.go('/profile'),
+              onTap: () => context.goApp('/profile'),
               child: Text('Veure historial',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: kAccent, fontWeight: FontWeight.w600,
@@ -841,8 +850,10 @@ class _ProfileMenuButton extends StatefulWidget {
   final VoidCallback onProfile;
   final VoidCallback onEdit;
   final VoidCallback onLogout;
+  final bool demo;
 
   const _ProfileMenuButton({
+    required this.demo,
     required this.onProfile,
     required this.onEdit,
     required this.onLogout,
@@ -967,10 +978,10 @@ class _ProfileMenuButtonState extends State<_ProfileMenuButton>
                     ]
                   : [],
             ),
-            child: const CircleAvatar(
+            child: CircleAvatar(
               radius: 17,
               backgroundColor: Colors.transparent,
-              child: _ProfileAvatar(),
+              child: _ProfileAvatar(demo: widget.demo),
             ),
           ),
         ),
@@ -981,11 +992,13 @@ class _ProfileMenuButtonState extends State<_ProfileMenuButton>
 
 /// Small avatar that shows the user's profile picture if available.
 class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar();
+  final bool demo;
+
+  const _ProfileAvatar({required this.demo});
 
   @override
   Widget build(BuildContext context) {
-    final photoUrl = ApiService.userPhotoUrl;
+    final photoUrl = demo ? null : ApiService.userPhotoUrl;
     if (photoUrl != null) {
       return CircleAvatar(
         radius: 17,

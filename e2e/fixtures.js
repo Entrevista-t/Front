@@ -83,6 +83,13 @@ const startApp = async (page, path) => {
 // The app turns its accessibility tree on by itself, so opening it needs nothing more.
 const openApp = startApp;
 
+// Two pictures of the page, or of `clip` of it, five seconds apart.
+const moves = async (page, clip) => {
+  const first = await page.screenshot({ clip });
+  await page.waitForTimeout(5000);
+  return !first.equals(await page.screenshot({ clip }));
+};
+
 const test = base.extend({
   // The API's answers: test.use({ api: { answer: request => ({ json, status }) } })
   api: [{ answer: () => ({ json: [] }) }, { option: true }],
@@ -103,4 +110,4 @@ const test = base.extend({
   },
 });
 
-module.exports = { APP, API, LAUNCH_ARGS, TOKEN, tokenUntil, account, signIn, startApp, openApp, test, expect };
+module.exports = { APP, API, LAUNCH_ARGS, TOKEN, tokenUntil, account, signIn, startApp, openApp, moves, test, expect };

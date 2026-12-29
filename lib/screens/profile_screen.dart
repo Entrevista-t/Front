@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
+import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_section_header.dart';
@@ -24,6 +24,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   String _name = 'Usuari';
   String _email = 'usuari@entrevistat.com';
   String? _photoUrl;
+  final bool _demo = ApiService.demo;
 
   late final AnimationController _statsCtrl;
   late final AnimationController _listCtrl;
@@ -48,12 +49,14 @@ class _ProfileScreenState extends State<ProfileScreen>
         _photoUrl = profile['url_foto'] as String?;
       });
     } catch (_) {
-      // Fall back to cached values
-      final prefs = await SharedPreferences.getInstance();
-      setState(() {
-        _name = prefs.getString('user_name') ?? 'Usuari';
-        _email = prefs.getString('user_email') ?? '';
-      });
+      // Fall back to cached values; in the demo they would be a real account's.
+      if (!_demo) {
+        final prefs = await SharedPreferences.getInstance();
+        setState(() {
+          _name = prefs.getString('user_name') ?? 'Usuari';
+          _email = prefs.getString('user_email') ?? '';
+        });
+      }
     }
     try {
       final sessions = await ApiService.getRecentSessions();
@@ -90,12 +93,12 @@ class _ProfileScreenState extends State<ProfileScreen>
         scrolledUnderElevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/home'),
+          onPressed: () => context.goApp('/home'),
         ),
         title: const Text('Perfil'),
         actions: [
           TextButton.icon(
-            onPressed: () => context.go('/profile/edit'),
+            onPressed: () => context.goApp('/profile/edit'),
             icon: const Icon(Icons.edit_outlined, size: 18),
             label: const Text('Editar'),
           ),
@@ -121,7 +124,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                     icon: Icons.inbox_outlined,
                     message: 'Encara no has fet cap entrevista',
                     buttonLabel: 'Fer la primera entrevista',
-                    onButtonTap: () => context.go('/home'),
+                    onButtonTap: () => context.goApp('/home'),
                   )
                 else
                   ..._sessions.asMap().entries.map((entry) {
@@ -143,7 +146,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                         ).animate(interval),
                         child: SessionTile(
                           session: s,
-                          onTap: () => context.go('/results/${s.id}'),
+                          onTap: () => context.goApp('/results/${s.id}'),
                         ),
                       ),
                     );
@@ -178,10 +181,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                 CircleAvatar(
                   radius: 36,
                   backgroundColor: kAccent.withValues(alpha: 0.08),
-                  backgroundImage: _photoUrl != null
+                  backgroundImage: !_demo && _photoUrl != null
                       ? NetworkImage('${ApiService.baseUrl}$_photoUrl')
                       : null,
-                  child: _photoUrl == null
+                  child: _demo || _photoUrl == null
                       ? const Icon(Icons.person, color: kAccent, size: 38)
                       : null,
                 ),

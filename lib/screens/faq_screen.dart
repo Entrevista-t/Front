@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart' show kFontSerif;
@@ -26,7 +27,7 @@ class FaqScreen extends StatelessWidget {
                     MouseRegion(
                       cursor: SystemMouseCursors.click,
                       child: GestureDetector(
-                        onTap: () => context.go('/landing'),
+                        onTap: () => inDemo ? context.goApp('/home') : context.go('/landing'),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [

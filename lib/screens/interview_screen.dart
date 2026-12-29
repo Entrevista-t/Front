@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
+import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart' show kFontSans;
@@ -51,7 +51,13 @@ class _InterviewScreenState extends State<InterviewScreen>
       duration: const Duration(milliseconds: 2000),
     )..repeat();
 
-    _init();
+    if (ApiService.demo) {
+      // The frame only: the demo asks for neither camera nor microphone.
+      _loading = false;
+      _permissionsGranted = true;
+    } else {
+      _init();
+    }
   }
 
   Future<void> _init() async {
@@ -192,7 +198,7 @@ class _InterviewScreenState extends State<InterviewScreen>
         videoBytes: bytes,
         fileName: name,
       );
-      if (mounted) context.go('/report-sent/$interviewId');
+      if (mounted) context.goApp('/report-sent/$interviewId');
     } catch (e) {
       setState(() { _uploading = false; _error = 'Error en enviar la gravació: $e'; });
     }
@@ -244,7 +250,7 @@ class _InterviewScreenState extends State<InterviewScreen>
                         ? context.colors.textDisabled
                         : context.colors.textSecondary,
                   ),
-                  onPressed: _recording ? null : () => context.go('/home'),
+                  onPressed: _recording ? null : () => context.goApp('/home'),
                   style: IconButton.styleFrom(
                     backgroundColor: context.colors.bgSurface.withValues(alpha: 0.7),
                     shape: const CircleBorder(),
@@ -764,7 +770,7 @@ class _InterviewScreenState extends State<InterviewScreen>
               Text(_error ?? '', textAlign: TextAlign.center),
               const SizedBox(height: kS24),
               FilledButton.icon(
-                onPressed: () => context.go('/home'),
+                onPressed: () => context.goApp('/home'),
                 icon: const Icon(Icons.home),
                 label: const Text("Tornar a l'inici"),
               ),

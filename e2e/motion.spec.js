@@ -1,16 +1,9 @@
-const { startApp, test, expect } = require('./fixtures');
+const { startApp, moves, test, expect } = require('./fixtures');
 
 // The FAQ page has nothing that moves but the background glows.
 const open = async page => {
   await startApp(page, '/#/faq');
   await page.waitForTimeout(5000); // fonts arrive after the first frames
-};
-
-// Two pictures of the page, five seconds apart.
-const moves = async page => {
-  const first = await page.screenshot();
-  await page.waitForTimeout(5000);
-  return !first.equals(await page.screenshot());
 };
 
 test.setTimeout(180_000);

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import '../services/api_service.dart';
+import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/app_toast.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -21,6 +22,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _hoverSave = false;
   bool _hoverCamera = false;
   String? _photoUrl;
+  final bool _demo = ApiService.demo;
 
   @override
   void initState() {
@@ -35,16 +37,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _emailController.text = profile['email'] as String? ?? '';
       _photoUrl = profile['url_foto'] as String?;
     } catch (_) {
-      final prefs = await SharedPreferences.getInstance();
-      _nameController.text = prefs.getString('user_name') ?? '';
-      _emailController.text = prefs.getString('user_email') ?? '';
-      _photoUrl = prefs.getString('user_photo_url');
+      // In the demo the stored values would be a real account's.
+      if (!_demo) {
+        final prefs = await SharedPreferences.getInstance();
+        _nameController.text = prefs.getString('user_name') ?? '';
+        _emailController.text = prefs.getString('user_email') ?? '';
+        _photoUrl = prefs.getString('user_photo_url');
+      }
     }
     setState(() {});
   }
 
   Future<void> _save() async {
     if (_nameController.text.trim().isEmpty) return;
+    if (_demo) {
+      showToast(context, 'Demo: els canvis no es desen');
+      return context.goApp('/profile');
+    }
     setState(() { _loading = true; });
     try {
       await ApiService.updateUserProfile(
@@ -53,7 +62,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
       setState(() { _loading = false; _saved = true; });
       await Future.delayed(const Duration(milliseconds: 800));
-      if (mounted) context.go('/profile');
+      if (mounted) context.goApp('/profile');
     } catch (e) {
       setState(() { _loading = false; });
       if (mounted) {
@@ -72,6 +81,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _pickAndUploadPhoto() async {
+    if (_demo) return showToast(context, 'La demo no puja fotos');
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.image,
@@ -106,7 +116,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/profile'),
+          onPressed: () => context.goApp('/profile'),
         ),
         title: const Text('Editar perfil'),
       ),
@@ -120,10 +130,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 CircleAvatar(
                   radius: 52,
                   backgroundColor: kAccent.withValues(alpha: 0.08),
-                  backgroundImage: _photoUrl != null
+                  backgroundImage: !_demo && _photoUrl != null
                       ? NetworkImage('${ApiService.baseUrl}$_photoUrl')
                       : null,
-                  child: _photoUrl == null
+                  child: _demo || _photoUrl == null
                       ? const Icon(Icons.person, color: kAccent, size: 56)
                       : null,
                 ),
@@ -184,7 +194,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             const SizedBox(height: kS12),
             TextButton(
-              onPressed: () => context.go('/profile'),
+              onPressed: () => context.goApp('/profile'),
               child: const Text('Cancel·lar'),
             ),
           ],

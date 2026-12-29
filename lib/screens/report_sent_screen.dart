@@ -1,8 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../services/nav.dart';
 
 class ReportSentScreen extends StatefulWidget {
   final String sessionId;
@@ -93,7 +93,7 @@ class _ReportSentScreenState extends State<ReportSentScreen>
                 SizedBox(
                   width: 220,
                   child: ElevatedButton.icon(
-                    onPressed: () => context.go('/home'),
+                    onPressed: () => context.goApp('/home'),
                     icon: const Icon(Icons.home_rounded, size: 20),
                     label: const Text("Tornar a l'inici"),
                   ),
