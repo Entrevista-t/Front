@@ -15,9 +15,11 @@ import '../widgets/app_icons.dart';
 import '../widgets/app_pressable.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/app_tabs.dart';
+import '../widgets/message_view.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/score_chart.dart';
 import '../widgets/screen_title.dart';
+import '../widgets/tab_panel.dart';
 
 const _tabIds = ['evolucio', 'informes'];
 const _tabLabels = ['Evolució', 'Informes'];
@@ -35,6 +37,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _name = 'Usuari';
   String _email = '';
   String? _photoUrl;
+  bool _historyFailed = false;
 
   @override
   void initState() {
@@ -79,10 +82,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!mounted) return;
     try {
       sessions = await ApiService.getRecentSessions();
-    } catch (_) {}
+    } catch (_) {
+      _historyFailed = true;
+    }
     if (!mounted) return;
     setState(() => _sessions = sessions);
   }
+
+  void _retry() {
+    setState(() {
+      _sessions = null;
+      _historyFailed = false;
+    });
+    _load();
+  }
+
+  /// In the card, so that the rest of the profile stays at hand.
+  Widget _buildFailed() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: kS16),
+        child: MessageView(
+          icon: AppIcons.warn,
+          alert: true,
+          title: 'No s’ha pogut carregar l’historial',
+          body: 'Comprova la connexió i torna-ho a provar.',
+          actions: [AppButton('Torna-ho a provar', onPressed: _retry)],
+        ),
+      );
 
   Widget _buildProfile(BuildContext context) {
     final query = GoRouterState.of(context).uri.queryParameters['tab'];
@@ -133,8 +158,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ProfileAvatar(name: _name, photoUrl: _photoUrl, demo: _demo),
-        SizedBox(width: side ? 14 : kS20),
+        ProfileAvatar(name: _name, photoUrl: _photoUrl, demo: _demo, small: side),
+        const SizedBox(width: kS20),
         Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,7 +177,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _email,
                   textAlign: TextAlign.start,
                   style: appText(side ? 14 : 16, 500,
-                      height: side ? 1.4 : 1.45, color: c.textSecondary),
+                      height: side ? 1.4 : (phone ? 1.45 : 1.55), color: c.textSecondary),
                 ),
               AppPressable(
                 onPressed: () => context.goApp('/profile/edit'),
@@ -163,11 +188,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   constraints: const BoxConstraints(minHeight: kTapTarget),
                   child: Center(
                     widthFactor: 1,
-                    child: Text(
-                      'Edita el perfil',
-                      style: appText(14, 600, color: c.accent)
-                          .copyWith(decoration: TextDecoration.underline),
-                    ),
+                    child: Text('Edita el perfil', style: appText(14, 600, color: c.accent)),
                   ),
                 ),
               ),
@@ -178,35 +199,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildPanel(BuildContext context, String tab) {
-    final c = context.colors;
-    final side = context.isSide;
-    final phone = context.isPhone;
-    final radius = side || phone ? kRadiusXl : kRadiusGlass;
-    return Container(
-      width: double.infinity,
-      decoration: c.cardShadow(radius),
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.glassBg,
-          border: Border.all(color: c.glassBorder),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        padding: side
-            ? const EdgeInsets.symmetric(horizontal: 22, vertical: kS16)
-            : phone
-                ? const EdgeInsets.symmetric(horizontal: 18, vertical: kS16)
-                : EdgeInsets.symmetric(
-                    horizontal: context.isShort ? 28 : kS32,
-                    vertical: context.isShort ? 22 : 28),
-        child: tab == 'informes'
-            ? _buildReports(context)
-            : _buildEvolution(context),
-      ),
-    );
-  }
+  Widget _buildPanel(BuildContext context, String tab) => TabPanel(
+        tab: tab,
+        child: switch (tab) {
+          'informes' => _buildReports(context),
+          _ => _buildEvolution(context),
+        },
+      );
 
   Widget _buildEvolution(BuildContext context) {
+    if (_historyFailed) return _buildFailed();
     final sessions = _sessions!;
     final analysed = [
       for (final session in sessions.reversed)
@@ -229,6 +231,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
+          // A phone spreads them over the card.
+          mainAxisAlignment: narrow ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start,
           children: [
             Flexible(child: _Figure(analysed.length, 'sessions amb informe')),
             SizedBox(width: narrow ? 22 : 44),
@@ -242,6 +246,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildReports(BuildContext context) {
+    if (_historyFailed) return _buildFailed();
     final sessions = _sessions!;
     if (sessions.isEmpty) {
       return _buildEmpty(
@@ -259,19 +264,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildEmpty(String title, String body) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: kS16),
+        padding: const EdgeInsets.only(top: 40),
         child: Column(
           children: [
             Semantics(
                 header: true,
                 child: Text(title,
                     style: Theme.of(context).textTheme.headlineSmall)),
-            const SizedBox(height: kS8),
+            const SizedBox(height: kS6),
             Text(body,
                 style: appText(16, 500,
                     height: 1.5, color: context.colors.textSecondary)),
             if (_sessions!.isEmpty) ...[
-              const SizedBox(height: kS16),
+              const SizedBox(height: kS20),
               AppButton('Fes la primera entrevista',
                   onPressed: () => context.goApp('/home')),
             ],
@@ -308,8 +313,8 @@ class _Figure extends StatelessWidget {
         textBaseline: TextBaseline.alphabetic,
         children: [
           Text('$value',
-              style: appText(context.isPhone ? 32 : 38, 400,
-                  serif: true, height: 1)),
+              style: appText(context.isPhone ? 32 : 38, 400, serif: true, height: 1)
+                  .copyWith(fontFeatures: const [FontFeature.liningFigures()])),
           const SizedBox(width: 10),
           Flexible(
               child: Text(label,
@@ -347,7 +352,7 @@ class _ReportRow extends StatelessWidget {
               if (score != null)
                 Text('$score', style: appText(17, 600, color: c.textPrimary)),
               const SizedBox(width: kS8),
-              AppIcon(AppIcons.next, size: 16, color: c.textSecondary),
+              AppIcon(AppIcons.next, color: c.textSecondary),
             ],
           )
         : session.isError
@@ -355,7 +360,7 @@ class _ReportRow extends StatelessWidget {
                 onPressed: onRepeat,
                 kind: AppButtonKind.text,
                 compact: true,
-                inset: kS6)
+                inset: 0)
             : Text('Analitzant…',
                 style: appText(14, 500, color: c.textSecondary));
 

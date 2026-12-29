@@ -82,6 +82,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a history that does not load says so, and a retry shows it', (tester) async {
+    var down = true;
+    _mockSessions([_session(0)], down: () => down);
+    await _open(tester);
+    expect(find.text('No s’ha pogut carregar l’historial'), findsOneWidget);
+    expect(find.text('Comprova la connexió i torna-ho a provar.'), findsOneWidget);
+    expect(find.text('Encara no has fet cap entrevista'), findsNothing);
+    await tester.tap(find.text('Informes'));
+    await tester.pumpAndSettle();
+    expect(find.text('No s’ha pogut carregar l’historial'), findsOneWidget);
+
+    down = false;
+    await tester.tap(find.text('Torna-ho a provar'));
+    await tester.pumpAndSettle();
+    expect(find.text('No s’ha pogut carregar l’historial'), findsNothing);
+    expect(find.text('1 gen. de 2026'), findsOneWidget);
+  });
+
   testWidgets('a failed interview can be repeated from Informes',
       (tester) async {
     _mockSessions([_session(0, status: 'error')]);
@@ -94,6 +112,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(router.routerDelegate.currentConfiguration.uri.path, '/interview/1');
   });
+
+  for (final (size, height) in const [(Size(1440, 900), 270.0), (Size(844, 390), 270.0), (Size(600, 844), 220.0)]) {
+    testWidgets('the chart is $height high at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+      await _open(tester, demo: true, size: size);
+      expect(tester.getSize(find.byType(ScoreChart)).height, height);
+    });
+  }
+
+
 }
 
 Map<String, dynamic> _session(int index, {String status = 'completat'}) => {
@@ -104,7 +131,7 @@ Map<String, dynamic> _session(int index, {String status = 'completat'}) => {
       'metriques': {'answer_quality_score': .55},
     };
 
-void _mockSessions(List<Map<String, dynamic>> sessions) {
+void _mockSessions(List<Map<String, dynamic>> sessions, {bool Function()? down}) {
   ApiService.httpClient = MockClient((request) async {
     final data = switch (request.url.path) {
       '/usuarios/me' => {
@@ -121,13 +148,14 @@ void _mockSessions(List<Map<String, dynamic>> sessions) {
         ],
       _ => throw StateError('Unexpected request: ${request.url}'),
     };
-    return http.Response.bytes(utf8.encode(jsonEncode(data)), 200,
+    final failed = request.url.path == '/entrevistas/me' && (down?.call() ?? false);
+    return http.Response.bytes(utf8.encode(jsonEncode(data)), failed ? 500 : 200,
         headers: {'content-type': 'application/json; charset=utf-8'});
   });
 }
 
 Future<GoRouter> _open(WidgetTester tester,
-    {bool demo = false, Size size = const Size(1440, 900)}) async {
+    {bool demo = false, bool still = true, Size size = const Size(1440, 900)}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -139,8 +167,10 @@ Future<GoRouter> _open(WidgetTester tester,
     routes: [
       GoRoute(
           path: '$prefix/profile', builder: (_, __) => const ProfileScreen()),
+      GoRoute(path: '/landing', builder: (_, __) => const SizedBox()),
       for (final path in [
         '/home',
+        '/privacy',
         '/profile/edit',
         '/results/:id',
         '/interview/:id'
@@ -153,10 +183,14 @@ Future<GoRouter> _open(WidgetTester tester,
     theme: AppTheme.light(),
     routerConfig: router,
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(disableAnimations: true),
+      data: MediaQuery.of(context).copyWith(disableAnimations: still),
       child: child!,
     ),
   ));
-  await tester.pumpAndSettle();
+  if (still) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump(const Duration(seconds: 1));
+  }
   return router;
 }

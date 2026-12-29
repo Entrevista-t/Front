@@ -11,18 +11,18 @@ class ProfileAvatar extends StatelessWidget {
   final String? photoUrl;
   final bool demo;
 
-  const ProfileAvatar(
-      {super.key, required this.name, this.photoUrl, required this.demo});
+  /// Beside the tabs on a phone on its side.
+  final bool small;
+
+  const ProfileAvatar({super.key, required this.name, this.photoUrl, required this.demo, this.small = false});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final side = context.isSide;
-    final size = side ? 52.0 : (context.isPhone ? 64.0 : 76.0);
+    final size = small ? 52.0 : (context.isPhone ? 64.0 : 76.0);
     final initial = Text(
       name.trim().characters.firstOrNull ?? '',
-      style:
-          appText(side ? 26 : 34, 400, serif: true, height: 1, color: c.accent),
+      style: appText(34, 400, serif: true, height: 1, color: c.accent),
     );
     final path = photoUrl;
 

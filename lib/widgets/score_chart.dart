@@ -25,9 +25,10 @@ class ScoreChart extends StatelessWidget {
     final axis = appText(13, 500, height: 1, color: c.textSecondary);
     final label = appText(15, 600, height: 1, color: c.textPrimary);
     final scale = MediaQuery.textScalerOf(context);
+    // The margins of the design: the scale left of the lines, and the points 8 px inside them.
     final left = scale.scale(28);
     final right = scale.scale(30);
-    final top = scale.scale(22);
+    final top = scale.scale(14);
     final bottom = scale.scale(26);
     final plotHeight = height - top - bottom;
     final single = points.length == 1;
@@ -40,14 +41,23 @@ class ScoreChart extends StatelessWidget {
         height: height,
         child: LayoutBuilder(
           builder: (_, constraints) {
+            final startX = left + kS8;
             final endX = constraints.maxWidth - right;
-            final middleX = (left + endX) / 2;
+            final middleX = (startX + endX) / 2;
             final dateWidth = scale.scale(60);
             return Stack(
               clipBehavior: Clip.none,
               children: [
+                for (final value in [0, 50, 100])
+                  Positioned(
+                    left: left,
+                    right: 0,
+                    top: top + plotHeight * (1 - value / 100) - .5,
+                    height: 1,
+                    child: ColoredBox(color: c.borderSubtle),
+                  ),
                 Positioned.fill(
-                  left: left,
+                  left: left + kS8,
                   right: right,
                   top: top,
                   bottom: bottom,
@@ -61,24 +71,24 @@ class ScoreChart extends StatelessWidget {
                     child: Text('$value', style: axis),
                   ),
                 Positioned(
-                  left: (single ? middleX : left) - dateWidth / 2,
+                  left: (single ? middleX : startX) - dateWidth / 2,
                   bottom: 0,
                   width: dateWidth,
-                  child: Text(first, style: axis),
+                  child: Text(first, textAlign: TextAlign.center, style: axis),
                 ),
                 if (!single)
                   Positioned(
                     left: endX - dateWidth / 2,
                     bottom: 0,
                     width: dateWidth,
-                    child: Text(last, style: axis),
+                    child: Text(last, textAlign: TextAlign.center, style: axis),
                   ),
                 Positioned(
                   left: (single ? middleX : endX) - dateWidth / 2,
-                  top: top + plotHeight * (1 - score / 100) - scale.scale(22),
+                  top: top + plotHeight * (1 - score / 100) - scale.scale(26),
                   width: dateWidth,
                   child: IgnorePointer(
-                      child: Text('${score.round()}', style: label)),
+                      child: Text('${score.round()}', textAlign: TextAlign.center, style: label)),
                 ),
               ],
             );
@@ -99,12 +109,6 @@ class ScoreChart extends StatelessWidget {
         borderData: FlBorderData(show: false),
         titlesData: const FlTitlesData(show: false),
         gridData: const FlGridData(show: false),
-        extraLinesData: ExtraLinesData(
-          horizontalLines: [
-            for (final y in [0.0, 50.0, 100.0])
-              HorizontalLine(y: y, color: c.borderSubtle)
-          ],
-        ),
         lineBarsData: [
           LineChartBarData(
             spots: [
