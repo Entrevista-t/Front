@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
@@ -31,10 +32,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<InterviewCategory> _categories = [];
   List<InterviewSession> _sessions = [];
+  Map<String, String> _samples = {};
+  String? _sampleCategoryId;
   bool _loading = true;
   bool _failed = false;
   bool _tutorialActive = false;
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
 
   // Tutorial spotlight keys
   final _welcomeKey = GlobalKey();
@@ -51,6 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -138,6 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _categories = home.categories;
         _sessions = home.sessions;
+        _samples = home.samples;
         _loading = false;
       });
       _checkOnboarding();
@@ -193,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _buildSearch(context),
                   const SizedBox(height: 2),
                   _buildFigures(context),
-                  const Expanded(child: SizedBox()),
+                  Expanded(child: Align(alignment: Alignment.topCenter, child: _buildSample(context, found))),
                 ],
               ),
             ),
@@ -215,6 +221,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildFigures(context),
           SizedBox(height: phone ? kS4 : 18),
           _buildCategories(context, found),
+          _buildSample(context, found),
         ],
       ),
     );
@@ -246,16 +253,23 @@ class _HomeScreenState extends State<HomeScreen> {
         constraints: BoxConstraints(maxWidth: context.isSide ? double.infinity : 420),
         child: _SearchField(
           controller: _searchController,
+          focusNode: _searchFocus,
           enabled: !_loading,
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(() => _sampleCategoryId = null),
         ),
       );
 
   /// One line about the sessions so far. It keeps its height when there is nothing to say.
   Widget _buildFigures(BuildContext context) {
     final c = context.colors;
-    final small = context.isPhone || context.isSide;
+    final phone = context.isPhone;
+    final small = phone || context.isSide;
+    final analysed = _sessions.where((s) => s.overallScore != null).length;
     final mean = meanScore(_sessions);
+    final inProgress = _sessions.any((s) => s.isProcessing || s.isPending);
+    final numberStyle = appText(small ? 14 : 15, 600, color: c.textPrimary)
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()]);
+    final history = AppLink('Mostra l’historial', onPressed: () => context.goApp('/profile?tab=informes'));
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: kTapTarget),
       child: DefaultTextStyle.merge(
@@ -264,25 +278,69 @@ class _HomeScreenState extends State<HomeScreen> {
           alignment: WrapAlignment.center,
           runAlignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: context.isPhone ? kS12 : 18,
+          spacing: phone ? kS12 : 18,
           children: [
             if (_loading)
               Semantics(liveRegion: true, child: const Text('Carregant les categories…'))
-            else if (_sessions.isNotEmpty) ...[
-              if (mean != null)
-                Text.rich(TextSpan(text: 'Puntuació mitjana ', children: [
-                  TextSpan(
-                    text: '$mean',
-                    style: appText(small ? 14 : 15, 600, color: c.textPrimary)
-                        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-                  ),
+            else if (_sessions.isEmpty)
+              const Text('Encara no has fet cap entrevista. És una sola pregunta.')
+            else if (analysed > 0 && mean != null) ...[
+              Text.rich(TextSpan(text: 'Puntuació mitjana ', children: [TextSpan(text: '$mean', style: numberStyle)])),
+              if (!small)
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: '$analysed', style: numberStyle),
+                  const TextSpan(text: ' sessions amb informe'),
                 ])),
-              AppLink('Mostra l’historial', onPressed: () => context.goApp('/profile?tab=informes')),
-            ],
+              history,
+            ] else if (inProgress) ...[
+              const Text('La primera resposta s’està analitzant.'),
+              history,
+            ] else
+              history,
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildSample(BuildContext context, List<InterviewCategory> found) {
+    if (_loading || found.isEmpty) return const SizedBox.shrink();
+    InterviewCategory? picked;
+    InterviewCategory? general;
+    InterviewCategory? first;
+    for (final category in found) {
+      if (!_samples.containsKey(category.id)) continue;
+      first ??= category;
+      if (category.name == 'General') general ??= category;
+      if (category.id == _sampleCategoryId) picked = category;
+    }
+    picked ??= general ?? first;
+    if (picked == null) return const SizedBox.shrink();
+    final side = context.isSide;
+    final phone = context.isPhone;
+    final size = side ? 13.0 : 14.0;
+    return Padding(
+      padding: EdgeInsets.only(top: side ? kS4 : (phone ? 10 : 14)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 780,
+          // Keep the line's height on narrow and sideways screens so hovering cards does not shift content.
+          minHeight: side ? size * 4.35 : (phone ? size * 2.9 : 0),
+        ),
+        child: _Balanced(
+          '${picked.name}, per exemple: «${_samples[picked.id]}»',
+          textAlign: TextAlign.center,
+          style: appText(size, 500, height: 1.45, color: context.colors.textSecondary),
+        ),
+      ),
+    );
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _sampleCategoryId = null;
+    setState(() {});
+    _searchFocus.requestFocus();
   }
 
   Widget _buildCategories(BuildContext context, List<InterviewCategory> found) {
@@ -297,12 +355,31 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
     if (found.isEmpty && _searchController.text.isNotEmpty) {
+      final c = context.colors;
       return Padding(
         key: _gridKey,
-        padding: const EdgeInsets.only(top: kS32),
-        child: Text(
-          'Cap categoria coincideix amb la cerca.',
-          style: appText(15, 500, color: context.colors.textSecondary),
+        padding: EdgeInsets.only(top: context.isSide ? 0 : 40),
+        child: Semantics(
+          container: true,
+          liveRegion: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Cap categoria coincideix amb «${_searchController.text.trim()}»',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: kS6),
+              Text(
+                'Prova una paraula més curta o esborra la cerca.',
+                textAlign: TextAlign.center,
+                style: appText(16, 500, height: 1.55, color: c.textSecondary),
+              ),
+              const SizedBox(height: kS20),
+              AppButton('Esborra la cerca', kind: AppButtonKind.outline, onPressed: _clearSearch),
+            ],
+          ),
         ),
       );
     }
@@ -313,6 +390,10 @@ class _HomeScreenState extends State<HomeScreen> {
           _CategoryCard(
             key: ValueKey(category.id),
             category: category,
+            best: bestScore(_sessions, category.name),
+            onSample: () {
+              if (_sampleCategoryId != category.id) setState(() => _sampleCategoryId = category.id);
+            },
             onPressed: () => context.goApp('/interview/${category.id}?name=${Uri.encodeComponent(category.name)}'),
           ),
       ]),
@@ -352,10 +433,16 @@ class _HomeScreenState extends State<HomeScreen> {
 /// A field with an icon and no visible label, which `AppField` does not offer.
 class _SearchField extends StatefulWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
   final bool enabled;
   final ValueChanged<String> onChanged;
 
-  const _SearchField({required this.controller, required this.enabled, required this.onChanged});
+  const _SearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.enabled,
+    required this.onChanged,
+  });
 
   @override
   State<_SearchField> createState() => _SearchFieldState();
@@ -364,18 +451,28 @@ class _SearchField extends StatefulWidget {
 class _SearchFieldState extends State<_SearchField> {
   static const _label = 'Cerca una categoria';
 
-  final _focus = FocusNode();
   bool _hovered = false;
+
+  void _onFocus() => setState(() {});
 
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() => setState(() {}));
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(_SearchField old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) {
+      old.focusNode.removeListener(_onFocus);
+      widget.focusNode.addListener(_onFocus);
+    }
   }
 
   @override
   void dispose() {
-    _focus.dispose();
+    widget.focusNode.removeListener(_onFocus);
     super.dispose();
   }
 
@@ -384,7 +481,7 @@ class _SearchFieldState extends State<_SearchField> {
     final c = context.colors;
     final radius = BorderRadius.circular(kRadiusMd);
     return CustomPaint(
-      foregroundPainter: _focus.hasFocus ? FocusRing(c.accent, radius) : null,
+      foregroundPainter: widget.focusNode.hasFocus ? FocusRing(c.accent, radius) : null,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
@@ -407,7 +504,7 @@ class _SearchFieldState extends State<_SearchField> {
                 label: _label,
                 child: TextField(
                   controller: widget.controller,
-                  focusNode: _focus,
+                  focusNode: widget.focusNode,
                   enabled: widget.enabled,
                   onChanged: widget.onChanged,
                   textInputAction: TextInputAction.search,
@@ -484,9 +581,17 @@ class _Glass extends CustomPainter {
 
 class _CategoryCard extends StatelessWidget {
   final InterviewCategory category;
+  final int? best;
+  final VoidCallback onSample;
   final VoidCallback onPressed;
 
-  const _CategoryCard({super.key, required this.category, required this.onPressed});
+  const _CategoryCard({
+    super.key,
+    required this.category,
+    this.best,
+    required this.onSample,
+    required this.onPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -496,7 +601,7 @@ class _CategoryCard extends StatelessWidget {
     final row = phone || side;
     final radius = BorderRadius.circular(side ? kRadius18 : (phone ? kRadiusXl : kRadiusGlass));
     final tile = side ? 32.0 : (context.isTiny ? 36.0 : (phone ? 40.0 : 48.0));
-    final name = Text(
+    final name = _Balanced(
       category.name,
       maxLines: 3,
       overflow: TextOverflow.ellipsis,
@@ -504,21 +609,34 @@ class _CategoryCard extends StatelessWidget {
       style: appText(side ? 14 : (phone ? 15 : 16), 600, height: side ? 1.25 : 1.3, color: c.textPrimary),
     );
     final description = category.description ?? '';
+    final subSize = side ? 12.5 : (phone ? 13.0 : 14.0);
+    final subHeight = side ? 1.25 : (phone ? 1.3 : 1.35);
     final texts = [
       name,
       if (description.isNotEmpty) ...[
         if (!row) const SizedBox(height: kS4),
-        Text(
+        _Balanced(
           description,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           textAlign: row ? TextAlign.left : TextAlign.center,
-          style: appText(
-            side ? 12.5 : (phone ? 13 : 14),
-            500,
-            height: side ? 1.25 : (phone ? 1.3 : 1.35),
-            color: c.textSecondary,
+          style: appText(subSize, 500, height: subHeight, color: c.textSecondary),
+        ),
+      ],
+      if (best != null) ...[
+        if (!row) const SizedBox(height: kS4),
+        Text.rich(
+          TextSpan(
+            text: 'Millor puntuació: ',
+            children: [
+              TextSpan(
+                text: '$best',
+                style: const TextStyle(fontFeatures: [FontFeature.tabularFigures(), FontFeature.liningFigures()]),
+              ),
+            ],
           ),
+          textAlign: row ? TextAlign.left : TextAlign.center,
+          style: appText(subSize, 500, height: subHeight, color: c.textPrimary),
         ),
       ],
     ];
@@ -530,45 +648,219 @@ class _CategoryCard extends StatelessWidget {
       child: AppIcon(AppIcons.forCategory(category.name), size: 24, stroke: 1.4, color: c.accent),
     );
     // A button, not a link: Flutter 3.27 for the web gives a link no role, and the cards would read as one text.
-    return AppPressable(
-      onPressed: onPressed,
-      radius: radius,
-      builder: (context, states) {
-        final hover = states.contains(WidgetState.hovered);
-        final card = AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
-          curve: Curves.ease,
-          constraints: BoxConstraints(minHeight: _cardHeight(context, skeleton: false)),
-          padding: side
-              ? const EdgeInsets.symmetric(horizontal: 10, vertical: kS6)
-              : phone
-                  ? EdgeInsets.symmetric(horizontal: context.isTiny ? kS12 : 14, vertical: kS6)
-                  : EdgeInsets.fromLTRB(kS16, context.isShort ? 14 : kS24, kS16, kS16),
-          decoration: _Glass.fill(
-            c,
-            radius,
-            color: hover ? c.bgElevated : null,
-            border: hover ? c.mark.withValues(alpha: .45) : null,
-          ),
-          child: row
-              ? Row(
-                  children: [
-                    icon,
-                    SizedBox(width: side ? 10 : (context.isTiny ? kS12 : 14)),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: texts,
-                      ),
-                    ),
-                  ],
-                )
-              : Column(children: [icon, const SizedBox(height: kS12), ...texts]),
-        );
-        return CustomPaint(painter: _Glass(c, radius), child: card);
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (focused) onSample();
       },
+      child: MouseRegion(
+        opaque: false,
+        onEnter: (_) => onSample(),
+        child: AppPressable(
+          onPressed: onPressed,
+          radius: radius,
+          builder: (context, states) {
+            final hover = states.contains(WidgetState.hovered);
+            final card = AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+              curve: Curves.ease,
+              constraints: BoxConstraints(minHeight: _cardHeight(context, skeleton: false)),
+              padding: side
+                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: kS6)
+                  : phone
+                      ? EdgeInsets.symmetric(horizontal: context.isTiny ? kS12 : 14, vertical: kS6)
+                      : EdgeInsets.fromLTRB(kS16, context.isShort ? 14 : kS24, kS16, kS16),
+              decoration: _Glass.fill(
+                c,
+                radius,
+                color: hover ? c.bgElevated : null,
+                border: hover ? c.mark.withValues(alpha: .45) : null,
+              ),
+              child: row
+                  ? Row(
+                      children: [
+                        icon,
+                        SizedBox(width: side ? 10 : (context.isTiny ? kS12 : 14)),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: texts,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(children: [icon, const SizedBox(height: kS12), ...texts]),
+            );
+            return CustomPaint(painter: _Glass(c, radius), child: card);
+          },
+        ),
+      ),
     );
+  }
+}
+
+/// Keeps line lengths balanced when [text] wraps onto two or more lines.
+class _Balanced extends SingleChildRenderObjectWidget {
+  final String text;
+  final TextStyle style;
+  final TextAlign textAlign;
+  final int? maxLines;
+
+  const _Balanced._({
+    required this.text,
+    required this.style,
+    required this.textAlign,
+    this.maxLines,
+    required Widget child,
+  }) : super(child: child);
+
+  factory _Balanced(
+    String text, {
+    required TextStyle style,
+    TextAlign textAlign = TextAlign.center,
+    int? maxLines,
+    TextOverflow? overflow,
+  }) =>
+      _Balanced._(
+        text: text,
+        style: style,
+        textAlign: textAlign,
+        maxLines: maxLines,
+        child: Text(text, textAlign: textAlign, maxLines: maxLines, overflow: overflow, style: style),
+      );
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBalanced(
+        text: text,
+        style: style,
+        textAlign: textAlign,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: maxLines,
+      );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBalanced renderObject) {
+    renderObject
+      ..text = text
+      ..style = style
+      ..textAlign = textAlign
+      ..textDirection = Directionality.of(context)
+      ..textScaler = MediaQuery.textScalerOf(context)
+      ..maxLines = maxLines;
+  }
+}
+
+class _RenderBalanced extends RenderShiftedBox {
+  _RenderBalanced({
+    required String text,
+    required TextStyle style,
+    required TextAlign textAlign,
+    required TextDirection textDirection,
+    required TextScaler textScaler,
+    int? maxLines,
+  })  : _text = text,
+        _style = style,
+        _textAlign = textAlign,
+        _textDirection = textDirection,
+        _textScaler = textScaler,
+        _maxLines = maxLines,
+        super(null);
+
+  String _text;
+  set text(String value) {
+    if (_text == value) return;
+    _text = value;
+    markNeedsLayout();
+  }
+
+  TextStyle _style;
+  set style(TextStyle value) {
+    if (_style == value) return;
+    _style = value;
+    markNeedsLayout();
+  }
+
+  TextAlign _textAlign;
+  set textAlign(TextAlign value) {
+    if (_textAlign == value) return;
+    _textAlign = value;
+    markNeedsLayout();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (_textDirection == value) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  TextScaler _textScaler;
+  set textScaler(TextScaler value) {
+    if (_textScaler == value) return;
+    _textScaler = value;
+    markNeedsLayout();
+  }
+
+  int? _maxLines;
+  set maxLines(int? value) {
+    if (_maxLines == value) return;
+    _maxLines = value;
+    markNeedsLayout();
+  }
+
+  double _balancedWidth(double maxWidth) {
+    if (!maxWidth.isFinite || maxWidth <= 0) return maxWidth;
+    TextPainter paintAt(double w) => TextPainter(
+          text: TextSpan(text: _text, style: _style),
+          textAlign: _textAlign,
+          textDirection: _textDirection,
+          textScaler: _textScaler,
+          maxLines: _maxLines,
+        )..layout(maxWidth: w);
+    final full = paintAt(maxWidth);
+    final lines = full.computeLineMetrics().length;
+    var lo = full.minIntrinsicWidth.clamp(0.0, maxWidth);
+    if (lines <= 1 || full.didExceedMaxLines || lo >= maxWidth) return maxWidth;
+    var hi = maxWidth;
+    for (var i = 0; i < 12; i++) {
+      final mid = (lo + hi) / 2;
+      final probe = paintAt(mid);
+      if (!probe.didExceedMaxLines && probe.computeLineMetrics().length <= lines) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    return (hi + 0.5).clamp(0.0, maxWidth);
+  }
+
+  BoxConstraints _childConstraints(BoxConstraints constraints) {
+    final w = _balancedWidth(constraints.maxWidth);
+    return BoxConstraints(
+      maxWidth: w,
+      minHeight: constraints.minHeight,
+      maxHeight: constraints.maxHeight,
+    );
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => super.computeMinIntrinsicHeight(_balancedWidth(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => super.computeMaxIntrinsicHeight(_balancedWidth(width));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(child!.getDryLayout(_childConstraints(constraints)));
+
+  @override
+  void performLayout() {
+    child!.layout(_childConstraints(constraints), parentUsesSize: true);
+    size = constraints.constrain(child!.size);
+    final dx = _textAlign == TextAlign.left ? 0.0 : (size.width - child!.size.width) / 2;
+    (child!.parentData as BoxParentData).offset = Offset(dx, 0);
   }
 }
 

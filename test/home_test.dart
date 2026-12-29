@@ -28,8 +28,24 @@ const _categories = [
   {'id': 4, 'nom': 'Finances', 'descripcio': 'Pressupostos, balanços, fiscalitat i anàlisi financera.'},
 ];
 
+const _questions = [
+  {'id': 1, 'id_categoria': 1, 'text_pregunta': 'Com proves un disseny?'},
+  {'id': 2, 'id_categoria': 2, 'text_pregunta': 'Explica un repte recent.'},
+  {'id': 3, 'id_categoria': 3, 'text_pregunta': 'Com tractes una incidència?'},
+  {'id': 4, 'id_categoria': 4, 'text_pregunta': 'Com expliques un balanç?'},
+];
+
+Map<String, dynamic> _session(int id, int questionId, String status, {double? quality}) => {
+      'id': id,
+      'id_pregunta': questionId,
+      'data_hora': '2026-12-18T10:00:00',
+      'estat_proces': status,
+      'metriques': status == 'completat' && quality != null ? {'answer_quality_score': quality} : null,
+    };
+
 /// The status of the next answer to /categorias; the answers wait for [_hold] when it is set.
 var _status = 200;
+List<Map<String, dynamic>> _sessions = [];
 Completer<void>? _hold;
 
 late GoRouter _router;
@@ -45,6 +61,7 @@ Future<void> _open(WidgetTester tester, {Size size = const Size(1440, 900), bool
     routes: [
       GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
       GoRoute(path: '/interview/:id', builder: (_, __) => const SizedBox()),
+      GoRoute(path: '/profile', builder: (_, __) => const SizedBox()),
     ],
   );
   await tester.pumpWidget(MaterialApp.router(
@@ -94,11 +111,17 @@ void main() {
     SharedPreferences.setMockInitialValues(
         {'auth_token': jwt, 'user_name': 'Rosa Real', 'home_onboarding_shown': true});
     _status = 200;
+    _sessions = [];
     _hold = null;
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     ApiService.httpClient = MockClient((r) async {
       await _hold?.future;
-      final body = r.url.path == '/categorias' ? jsonEncode(_categories) : '[]';
+      final body = switch (r.url.path) {
+        '/categorias' => jsonEncode(_categories),
+        '/preguntas' => jsonEncode(_questions),
+        '/entrevistas/me' => jsonEncode(_sessions),
+        _ => '[]',
+      };
       return http.Response(body, r.url.path == '/categorias' ? _status : 200,
           headers: {'content-type': 'application/json; charset=utf-8'});
     });
@@ -154,8 +177,110 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'astronomia');
     await tester.pump();
-    expect(find.text('Cap categoria coincideix amb la cerca.'), findsOneWidget);
+    expect(find.text('Cap categoria coincideix amb «astronomia»'), findsOneWidget);
+    expect(find.text('Prova una paraula més curta o esborra la cerca.'), findsOneWidget);
+    expect(find.text('Esborra la cerca'), findsOneWidget);
+    expect(find.textContaining('per exemple:'), findsNothing);
     expect(find.byWidgetPredicate((w) => w is AppIconButton && w.label == 'Com funciona?'), findsNothing);
+    expect(tester.getSemantics(find.text('Cap categoria coincideix amb «astronomia»')), containsSemantics(isLiveRegion: true));
+
+    // Move focus away from the search field before clearing so only _clearSearch can return it.
+    final account = find.byWidgetPredicate((w) => w is AppIconButton && w.label == 'El teu compte');
+    Focus.of(tester.element(find.descendant(of: account, matching: find.byType(AppIcon)))).requestFocus();
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isFalse);
+
+    await tester.tap(find.text('Esborra la cerca'));
+    await tester.pump();
+    expect(find.text('Disseny UX/UI'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+  });
+
+  testWidgets('figures line and best scores cover all four session cases', (tester) async {
+    // 1. New account: no sessions
+    await _open(tester);
+    expect(find.text('Encara no has fet cap entrevista. És una sola pregunta.'), findsOneWidget);
+    expect(find.text('Mostra l’historial'), findsNothing);
+    expect(find.textContaining('Millor puntuació:'), findsNothing);
+
+    // 2. Analysed sessions: mean, count, history link and best score per category
+    await tester.pumpWidget(const SizedBox());
+    _sessions = [
+      _session(1, 2, 'completat', quality: 0.72),
+      _session(2, 2, 'completat', quality: 0.64),
+      _session(3, 4, 'completat', quality: 0.80),
+      _session(4, 1, 'processant'),
+      _session(5, 3, 'error'),
+    ];
+    await _open(tester);
+    expect(find.text('Puntuació mitjana 72'), findsOneWidget);
+    expect(find.text('3 sessions amb informe'), findsOneWidget);
+    expect(find.text('Mostra l’historial'), findsOneWidget);
+    expect(find.text('Millor puntuació: 72'), findsOneWidget);
+    expect(find.text('Millor puntuació: 80'), findsOneWidget);
+    expect(find.textContaining('Millor puntuació:'), findsNWidgets(2));
+
+    // Phone and sideways hide the session count, keep mean and link.
+    for (final size in const [Size(390, 844), Size(844, 390)]) {
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, size: size);
+      expect(find.text('Puntuació mitjana 72'), findsOneWidget);
+      expect(find.text('3 sessions amb informe'), findsNothing);
+      expect(find.text('Mostra l’historial'), findsOneWidget);
+    }
+
+    await tester.tap(find.text('Mostra l’historial'));
+    await _settle(tester);
+    expect(_address, '/profile?tab=informes');
+
+    // 3. None analysed, one in progress
+    await tester.pumpWidget(const SizedBox());
+    _sessions = [_session(1, 2, 'processant'), _session(2, 3, 'error')];
+    await _open(tester);
+    expect(find.text('La primera resposta s’està analitzant.'), findsOneWidget);
+    expect(find.text('Mostra l’historial'), findsOneWidget);
+    expect(find.textContaining('Puntuació mitjana'), findsNothing);
+
+    // 4. None analysed and none in progress (all failed)
+    await tester.pumpWidget(const SizedBox());
+    _sessions = [_session(1, 3, 'error')];
+    await _open(tester);
+    expect(find.text('Mostra l’historial'), findsOneWidget);
+    expect(find.textContaining('Puntuació mitjana'), findsNothing);
+    expect(find.textContaining('Encara no'), findsNothing);
+    expect(find.textContaining('La primera resposta'), findsNothing);
+  });
+
+  testWidgets('sample question starts on General, follows hover and focus, and hides while loading', (tester) async {
+    _hold = Completer<void>();
+    await _open(tester);
+    expect(find.textContaining('per exemple:'), findsNothing);
+    _hold!.complete();
+    await _settle(tester);
+
+    expect(find.text('General, per exemple: «Explica un repte recent.»'), findsOneWidget);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(_card('Finances')));
+    await tester.pump();
+    expect(find.text('Finances, per exemple: «Com expliques un balanç?»'), findsOneWidget);
+
+    // Moving off the card keeps the last sample.
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(find.text('Finances, per exemple: «Com expliques un balanç?»'), findsOneWidget);
+
+    // Keyboard focus on another card updates the sample.
+    bool focused() => Focus.of(tester.element(find.text('Disseny UX/UI'))).hasFocus;
+    for (var i = 0; i < 10 && !focused(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(focused(), isTrue);
+    expect(find.text('Disseny UX/UI, per exemple: «Com proves un disseny?»'), findsOneWidget);
   });
 
   testWidgets('a failed load says so, and trying again loads', (tester) async {
@@ -235,6 +360,23 @@ void main() {
     await _open(tester);
     expect(tester.widget<Text>(find.text('Atenció al Client')).maxLines, 3);
     expect(tester.widget<Text>(find.textContaining('fiscalitat')).maxLines, 2);
+  });
+
+  testWidgets('balanced card titles do not split a word that fits the card', (tester) async {
+    ApiService.httpClient = MockClient((r) async => http.Response(
+          r.url.path == '/categorias'
+              ? jsonEncode([
+                  {'id': 1, 'nom': 'Desenvolupament Backend', 'descripcio': 'API i servidors'},
+                ])
+              : '[]',
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ));
+    await _open(tester, size: const Size(768, 1024));
+    final box = tester.renderObject<RenderBox>(find.text('Desenvolupament Backend'));
+    // Two lines of 16 * 1.3 (41.6 px), never wrapped into 3 or split mid-word into a narrower box.
+    expect(box.size.width, greaterThanOrEqualTo(130));
+    expect(box.size.height, lessThan(45));
   });
 
   testWidgets('the greeting has the first name, and no name in the demo', (tester) async {
