@@ -151,6 +151,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: c.textPrimary,
+          iconColor: c.textPrimary,
           backgroundColor: c.glassBg,
           side: BorderSide(color: c.borderStrong),
           minimumSize: const Size(double.infinity, kButtonHeight),
@@ -177,9 +178,6 @@ class AppTheme {
         // would switch the hover colour off.
         border: MaterialStateOutlineInputBorder.resolveWith((states) {
           if (states.contains(WidgetState.error)) return fieldBorder(c.low, 2);
-          if (states.contains(WidgetState.focused)) {
-            return fieldBorder(c.accent, kFocusWidth);
-          }
           if (states.contains(WidgetState.disabled)) {
             return fieldBorder(c.borderSubtle);
           }
