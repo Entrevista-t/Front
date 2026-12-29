@@ -1,14 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/interview_models.dart';
 import '../services/api_service.dart';
 import '../services/nav.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
-import '../widgets/app_section_header.dart';
-import '../widgets/app_empty_state.dart';
-import '../widgets/dot_grid_background.dart';
-import '../widgets/session_tile.dart';
+import '../theme/app_text.dart';
+import '../theme/breakpoints.dart';
+import '../widgets/account_menu.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/app_pressable.dart';
+import '../widgets/app_shell.dart';
+import '../widgets/app_tabs.dart';
+import '../widgets/profile_avatar.dart';
+import '../widgets/score_chart.dart';
+import '../widgets/screen_title.dart';
+
+const _tabIds = ['evolucio', 'informes'];
+const _tabLabels = ['Evolució', 'Informes'];
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -17,275 +29,376 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen>
-    with TickerProviderStateMixin {
-  List<InterviewSession> _sessions = [];
-  bool _loading = true;
+class _ProfileScreenState extends State<ProfileScreen> {
+  late final bool _demo;
+  List<InterviewSession>? _sessions;
   String _name = 'Usuari';
-  String _email = 'usuari@entrevistat.com';
+  String _email = '';
   String? _photoUrl;
-  final bool _demo = ApiService.demo;
-
-  late final AnimationController _statsCtrl;
-  late final AnimationController _listCtrl;
 
   @override
   void initState() {
     super.initState();
-    _statsCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _listCtrl = AnimationController(vsync: this);
+    _demo = ApiService.demo;
     _load();
   }
+
+  @override
+  Widget build(BuildContext context) => AppShell(
+        title: 'Perfil',
+        leading: AppIconButton(
+          AppIcons.back,
+          label: 'Torna a l’inici',
+          onPressed: () => context.goApp('/home'),
+        ),
+        trailing: const [AccountMenu()],
+        topAligned: _sessions != null,
+        padding: _sessions != null && context.isPhone && !context.isSide
+            ? const EdgeInsets.fromLTRB(kS20, 2, kS20, kS6)
+            : null,
+        body: _sessions == null ? const AppSpinner() : _buildProfile(context),
+      );
 
   Future<void> _load() async {
     try {
       final profile = await ApiService.getUserProfile();
-      setState(() {
-        _name = profile['nom'] as String? ?? 'Usuari';
-        _email = profile['email'] as String? ?? '';
-        _photoUrl = profile['url_foto'] as String?;
-      });
+      if (!mounted) return;
+      _name = profile['nom'] as String? ?? 'Usuari';
+      _email = profile['email'] as String? ?? '';
+      _photoUrl = profile['url_foto'] as String?;
     } catch (_) {
-      // Fall back to cached values; in the demo they would be a real account's.
       if (!_demo) {
         final prefs = await SharedPreferences.getInstance();
-        setState(() {
-          _name = prefs.getString('user_name') ?? 'Usuari';
-          _email = prefs.getString('user_email') ?? '';
-        });
+        if (!mounted) return;
+        _name = prefs.getString('user_name') ?? 'Usuari';
+        _email = prefs.getString('user_email') ?? '';
       }
     }
+
+    var sessions = <InterviewSession>[];
+    if (!mounted) return;
     try {
-      final sessions = await ApiService.getRecentSessions();
-      setState(() { _sessions = sessions; });
+      sessions = await ApiService.getRecentSessions();
     } catch (_) {}
-    setState(() { _loading = false; });
-    _statsCtrl.forward();
-    _listCtrl
-      ..duration = Duration(milliseconds: 600 + 100 * _sessions.length)
-      ..forward();
+    if (!mounted) return;
+    setState(() => _sessions = sessions);
   }
 
-  double get _avgScore {
-    final completed = _sessions.where((s) => s.overallScore != null).toList();
-    if (completed.isEmpty) return 0;
-    return completed.map((s) => s.overallScore!).reduce((a, b) => a + b) / completed.length;
+  Widget _buildProfile(BuildContext context) {
+    final query = GoRouterState.of(context).uri.queryParameters['tab'];
+    final tab = _tabIds.contains(query) ? query! : _tabIds.first;
+    final summary = _buildSummary(context);
+    final tabs = AppTabs(
+        label: 'Perfil',
+        ids: _tabIds,
+        labels: _tabLabels,
+        current: tab,
+        onChange: _openTab);
+    final panel = _buildPanel(context, tab);
+    final side = context.isSide;
+    final gap = SizedBox(
+        height: side
+            ? kS8
+            : (context.isPhone ? kS12 : (context.isShort ? 14 : kS20)));
+    return SizedBox(
+      width: 820,
+      child: side
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 230,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [summary, gap, tabs]),
+                ),
+                const SizedBox(width: kS24),
+                Expanded(child: panel),
+              ],
+            )
+          : Column(children: [summary, gap, tabs, gap, panel]),
+    );
   }
+
+  void _openTab(String tab) {
+    final location = tab == _tabIds.first ? '/profile' : '/profile?tab=$tab';
+    Router.neglect(context, () => context.goApp(location));
+  }
+
+  Widget _buildSummary(BuildContext context) {
+    final side = context.isSide;
+    final phone = context.isPhone;
+    final size = side ? 22.0 : (phone ? 25.0 : 32.0);
+    final c = context.colors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ProfileAvatar(name: _name, photoUrl: _photoUrl, demo: _demo),
+        SizedBox(width: side ? 14 : kS20),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ScreenTitle(
+                _name,
+                textAlign: TextAlign.start,
+                style: Theme.of(context)
+                    .textTheme
+                    .headlineLarge!
+                    .copyWith(fontSize: size, letterSpacing: size * -.015),
+              ),
+              if (_email.isNotEmpty)
+                Text(
+                  _email,
+                  textAlign: TextAlign.start,
+                  style: appText(side ? 14 : 16, 500,
+                      height: side ? 1.4 : 1.45, color: c.textSecondary),
+                ),
+              AppPressable(
+                onPressed: () => context.goApp('/profile/edit'),
+                link: true,
+                pressedScale: 1,
+                radius: BorderRadius.circular(kRadiusSm),
+                builder: (_, __) => ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: kTapTarget),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      'Edita el perfil',
+                      style: appText(14, 600, color: c.accent)
+                          .copyWith(decoration: TextDecoration.underline),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPanel(BuildContext context, String tab) {
+    final c = context.colors;
+    final side = context.isSide;
+    final phone = context.isPhone;
+    final radius = side || phone ? kRadiusXl : kRadiusGlass;
+    return Container(
+      width: double.infinity,
+      decoration: c.cardShadow(radius),
+      child: Container(
+        decoration: BoxDecoration(
+          color: c.glassBg,
+          border: Border.all(color: c.glassBorder),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        padding: side
+            ? const EdgeInsets.symmetric(horizontal: 22, vertical: kS16)
+            : phone
+                ? const EdgeInsets.symmetric(horizontal: 18, vertical: kS16)
+                : EdgeInsets.symmetric(
+                    horizontal: context.isShort ? 28 : kS32,
+                    vertical: context.isShort ? 22 : 28),
+        child: tab == 'informes'
+            ? _buildReports(context)
+            : _buildEvolution(context),
+      ),
+    );
+  }
+
+  Widget _buildEvolution(BuildContext context) {
+    final sessions = _sessions!;
+    final analysed = [
+      for (final session in sessions.reversed)
+        if (session.overallScore case final double score)
+          (session: session, score: score),
+    ];
+
+    if (analysed.isEmpty) {
+      final title = sessions.isEmpty
+          ? 'Encara no has fet cap entrevista'
+          : sessions.any((s) => s.isProcessing || s.isPending)
+              ? 'El primer informe s’està analitzant'
+              : 'Encara no hi ha cap informe';
+      return _buildEmpty(title,
+          'Quan tinguis el primer informe, aquí veuràs com evoluciona la puntuació.');
+    }
+
+    final narrow = context.isPhone;
+    return Column(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(child: _Figure(analysed.length, 'sessions amb informe')),
+            SizedBox(width: narrow ? 22 : 44),
+            Flexible(child: _Figure(meanScore(sessions)!, 'puntuació mitjana')),
+          ],
+        ),
+        const SizedBox(height: kS12),
+        ScoreChart(points: analysed, height: narrow ? 220 : 270),
+      ],
+    );
+  }
+
+  Widget _buildReports(BuildContext context) {
+    final sessions = _sessions!;
+    if (sessions.isEmpty) {
+      return _buildEmpty(
+          'Encara no has fet cap entrevista', 'L’informe apareixerà aquí.');
+    }
+    return Column(
+      children: [
+        for (final (index, session) in sessions.indexed) ...[
+          if (index != 0)
+            Divider(color: context.colors.borderSubtle, height: 1),
+          _ReportRow(session, onRepeat: () => _repeat(session)),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildEmpty(String title, String body) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: kS16),
+        child: Column(
+          children: [
+            Semantics(
+                header: true,
+                child: Text(title,
+                    style: Theme.of(context).textTheme.headlineSmall)),
+            const SizedBox(height: kS8),
+            Text(body,
+                style: appText(16, 500,
+                    height: 1.5, color: context.colors.textSecondary)),
+            if (_sessions!.isEmpty) ...[
+              const SizedBox(height: kS16),
+              AppButton('Fes la primera entrevista',
+                  onPressed: () => context.goApp('/home')),
+            ],
+          ],
+        ),
+      );
+
+  Future<void> _repeat(InterviewSession session) async {
+    var location = '/home';
+    try {
+      final categories = await ApiService.getCategories();
+      final category = categories
+          .where((category) => category.name == session.categoryName)
+          .firstOrNull;
+      if (category != null) {
+        location =
+            '/interview/${category.id}?name=${Uri.encodeQueryComponent(category.name)}';
+      }
+    } catch (_) {}
+    if (mounted) context.goApp(location);
+  }
+}
+
+class _Figure extends StatelessWidget {
+  final int value;
+  final String label;
+
+  const _Figure(this.value, this.label);
 
   @override
-  void dispose() {
-    _statsCtrl.dispose();
-    _listCtrl.dispose();
-    super.dispose();
-  }
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Text('$value',
+              style: appText(context.isPhone ? 32 : 38, 400,
+                  serif: true, height: 1)),
+          const SizedBox(width: 10),
+          Flexible(
+              child: Text(label,
+                  textAlign: TextAlign.start,
+                  style:
+                      appText(14, 500, color: context.colors.textSecondary))),
+        ],
+      );
+}
+
+class _ReportRow extends StatelessWidget {
+  final InterviewSession session;
+  final VoidCallback onRepeat;
+
+  const _ReportRow(this.session, {required this.onRepeat});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.colors.bgBase,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.goApp('/home'),
-        ),
-        title: const Text('Perfil'),
-        actions: [
-          TextButton.icon(
-            onPressed: () => context.goApp('/profile/edit'),
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: const Text('Editar'),
-          ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : DotGridBackground(
-              showGlows: true,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: ListView(
-                    padding: const EdgeInsets.all(kPagePadding),
-                    children: [
-                SizedBox(height: MediaQuery.of(context).padding.top + kToolbarHeight + kS16),
-                _buildUserCard(),
-                const SizedBox(height: kS32),
-                AppSectionHeader(title: 'Informes passats'),
-                const SizedBox(height: kS16),
-                if (_sessions.isEmpty)
-                  AppEmptyState(
-                    icon: Icons.inbox_outlined,
-                    message: 'Encara no has fet cap entrevista',
-                    buttonLabel: 'Fer la primera entrevista',
-                    onButtonTap: () => context.goApp('/home'),
-                  )
-                else
-                  ..._sessions.asMap().entries.map((entry) {
-                    final i = entry.key;
-                    final s = entry.value;
-                    final count = _sessions.length;
-                    final begin = count > 0 ? (i / (count + 1)) : 0.0;
-                    final end = count > 0 ? ((i + 1) / (count + 1)).clamp(0.0, 1.0) : 1.0;
-                    final interval = CurvedAnimation(
-                      parent: _listCtrl,
-                      curve: Interval(begin, end, curve: kCurveEntrance),
-                    );
-                    return FadeTransition(
-                      opacity: interval,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, 0.15),
-                          end: Offset.zero,
-                        ).animate(interval),
-                        child: SessionTile(
-                          session: s,
-                          onTap: () => context.goApp('/results/${s.id}'),
-                        ),
-                      ),
-                    );
-                  }),
-                const SizedBox(height: kS24),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUserCard() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: context.colors.gradientCardBorder,
-        borderRadius: BorderRadius.circular(kRadiusMd),
-      ),
-      child: Container(
-        margin: const EdgeInsets.all(1),
-        padding: const EdgeInsets.all(kS24),
-        decoration: BoxDecoration(
-          color: context.colors.bgElevated,
-          borderRadius: BorderRadius.circular(kRadiusMd),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isMobile = constraints.maxWidth < 500;
-            final userInfo = Row(
-              children: [
-                CircleAvatar(
-                  radius: 36,
-                  backgroundColor: kAccent.withValues(alpha: 0.08),
-                  backgroundImage: !_demo && _photoUrl != null
-                      ? NetworkImage('${ApiService.baseUrl}$_photoUrl')
-                      : null,
-                  child: _demo || _photoUrl == null
-                      ? const Icon(Icons.person, color: kAccent, size: 38)
-                      : null,
-                ),
-                const SizedBox(width: kS16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_name, style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: kS4),
-                      Text(_email, style: Theme.of(context).textTheme.bodySmall),
-                      const SizedBox(height: kS12),
-                      const AppChip('Pla gratuït'),
-                    ],
-                  ),
-                ),
-              ],
-            );
-
-            final statBadges = IntrinsicHeight(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _statBadge('${_sessions.length}', 'Sessions', Icons.videocam_outlined),
-                  ),
-                  const SizedBox(width: kS12),
-                  Expanded(
-                    child: _statBadge('${_avgScore.toInt()}%', 'Puntuació\nMitjana', Icons.bar_chart_rounded),
-                  ),
-                ],
-              ),
-            );
-
-            if (isMobile) {
-              return Column(
-                children: [
-                  userInfo,
-                  const SizedBox(height: kS16),
-                  statBadges,
-                ],
-              );
-            }
-
-            final badgeWidth = (constraints.maxWidth * 0.5 - kS16 - kS12) / 2;
-            return Row(
-              children: [
-                Expanded(child: userInfo),
-                const SizedBox(width: kS12),
-                IntrinsicHeight(
-                  child: Row(
-                    children: [
-                      SizedBox(width: badgeWidth, child: _statBadge('${_sessions.length}', 'Sessions', Icons.videocam_outlined)),
-                      const SizedBox(width: kS12),
-                      SizedBox(width: badgeWidth, child: _statBadge('${_avgScore.toInt()}%', 'Puntuació\nMitjana', Icons.bar_chart_rounded)),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _statBadge(String value, String label, IconData icon) {
-    final curved = CurvedAnimation(parent: _statsCtrl, curve: kCurveEntrance);
-    final numericPart = RegExp(r'\d+').firstMatch(value);
-
-    return AnimatedBuilder(
-      animation: curved,
-      builder: (context, _) {
-        String display = value;
-        if (numericPart != null) {
-          final target = int.parse(numericPart.group(0)!);
-          final current = (target * curved.value).round();
-          display = value.replaceFirst(numericPart.group(0)!, '$current');
-        }
-        return Container(
-          padding: const EdgeInsets.symmetric(vertical: kS12, horizontal: kS12),
-          decoration: BoxDecoration(
-            color: context.colors.bgSurface,
-            borderRadius: BorderRadius.circular(kRadiusMd),
-            border: Border.all(color: context.colors.borderSubtle),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+    final c = context.colors;
+    final category = session.categoryName ?? 'Entrevista';
+    final date = shortDate(session.date);
+    final detail = session.isCompleted
+        ? '$date de ${session.date.year}'
+        : session.isError
+            ? '$date No analitzada'
+            : date;
+    final score = session.overallScore?.round();
+    final icon = session.isCompleted
+        ? AppIcons.check
+        : (session.isError ? AppIcons.warn : AppIcons.clock);
+    final end = session.isCompleted
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: kAccent, size: 20),
-              const SizedBox(height: kS6),
-              Text(display,
-                  style: Theme.of(context).textTheme.titleSmall,
-                  textAlign: TextAlign.center),
-              const SizedBox(height: kS4),
-              Text(label,
-                  style: Theme.of(context).textTheme.labelSmall,
-                  textAlign: TextAlign.center),
+              if (score != null)
+                Text('$score', style: appText(17, 600, color: c.textPrimary)),
+              const SizedBox(width: kS8),
+              AppIcon(AppIcons.next, size: 16, color: c.textSecondary),
+            ],
+          )
+        : session.isError
+            ? AppButton('Repeteix',
+                onPressed: onRepeat,
+                kind: AppButtonKind.text,
+                compact: true,
+                inset: kS6)
+            : Text('Analitzant…',
+                style: appText(14, 500, color: c.textSecondary));
+
+    Widget row({bool hover = false}) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 50),
+          child: Row(
+            children: [
+              AppIcon(icon, color: session.isError ? c.low : c.accent),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Wrap(
+                  spacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      category,
+                      textAlign: TextAlign.start,
+                      style:
+                          appText(15, 600, height: 1.35, color: c.textPrimary)
+                              .copyWith(
+                                  decoration:
+                                      hover ? TextDecoration.underline : null),
+                    ),
+                    Text(detail,
+                        textAlign: TextAlign.start,
+                        style: appText(14, 500,
+                            height: 1.35, color: c.textSecondary)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: kS8),
+              end,
             ],
           ),
         );
-      },
+
+    if (!session.isCompleted) return row();
+    return AppPressable(
+      label: '$category, $detail${score == null ? '' : ', $score'}',
+      link: true,
+      radius: BorderRadius.circular(kRadiusSm),
+      onPressed: () => context.goApp('/results/${session.id}'),
+      builder: (_, states) => row(hover: states.contains(WidgetState.hovered)),
     );
   }
 }

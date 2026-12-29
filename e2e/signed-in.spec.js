@@ -18,6 +18,8 @@ const ui = {
   record: [683, 603],
   stop: 'Atura la gravació',
   answerTab: page => page.getByRole('radio', { name: 'Resposta' }),
+  reportsTab: page => page.getByRole('radio', { name: 'Informes' }),
+  profileReport: page => page.getByRole('button', { name: /^Programació, 1 febr\. de 2026/ }),
   saveProfile: 'Guardar canvis',
   photo: [719, 180],
   accountMenu: page => page.getByRole('button', { name: 'El teu compte' }),
@@ -170,7 +172,8 @@ test.describe('signed in', () => {
 
   test('the profile lists the sessions', async ({ page, apiCalls }) => {
     await openApp(page, '/#/profile');
-    await expect(ui.button(page, 'Programació · 01/02/2026')).toBeAttached();
+    await ui.reportsTab(page).click();
+    await expect(ui.profileReport(page)).toBeAttached();
     expect(apiCalls).toContain('GET /entrevistas/me');
   });
 
